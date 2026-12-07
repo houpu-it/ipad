@@ -83,6 +83,8 @@
   .u-slot .s{display:block;font-weight:800;color:var(--ok);font-size:18px;line-height:1.2}
   .u-slot.miss{border-color:var(--crit);background:#fff}
   .u-slot.miss .s{color:var(--crit)}
+  .u-slot.ac2{border-color:#9b3fb5;background:#f6eefa}
+  .u-slot.ac2 .s{color:#9b3fb5;font-size:15px}
   .u-legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--muted);font-size:var(--fs-sm);margin:12px 0 0}
   .u-filter{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
   .u-how{color:var(--muted);line-height:1.7;font-size:var(--fs-sm)}
@@ -236,13 +238,14 @@
             <div class="u-grid">
               ${g.list.map((d) => {
                 const ok = used(d, since);
+                const ac2 = !ok && !!d.mdmExpiresAt && new Date(d.mdmExpiresAt) < new Date();
                 const n = d.kind === 'other' || d.slot == null ? d.name : pad(d.slot);
-                return `<button type="button" class="u-slot ${ok ? '' : 'miss'}" title="${esc(d.name)}・${esc(agoText(d.contactAt))}" data-name="${esc(d.name)}" data-ago="${esc(agoText(d.contactAt))}"><span class="n">${esc(n)}</span><span class="s">${ok ? '✓' : '未'}</span></button>`;
+                return `<button type="button" class="u-slot ${ok ? '' : ac2 ? 'ac2' : 'miss'}" title="${esc(d.name)}・${esc(agoText(d.contactAt))}" data-name="${esc(d.name)}" data-ago="${esc(agoText(d.contactAt))}"><span class="n">${esc(n)}</span><span class="s">${ok ? '✓' : ac2 ? 'AC2' : '未'}</span></button>`;
               }).join('')}
             </div>
           </div>`).join('') : '<p class="hint">每台車都有用到 🎉</p>'}
       </div>
-      <div class="u-legend"><span>✓ ${pLabel}有連上</span><span style="color:var(--crit)">未：${pLabel}還沒連上過</span></div>
+      <div class="u-legend"><span>✓ ${pLabel}有連上</span><span style="color:var(--crit)">未：${pLabel}還沒連上過</span><span style="color:#9b3fb5">AC2：要返廠重置 AC2 才算得到</span></div>
 
       <div class="u-how" style="margin-top:22px">
         <h3 style="color:var(--ink);font-size:var(--fs-md);margin:0 0 6px">怎麼算</h3>
