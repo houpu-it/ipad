@@ -140,7 +140,12 @@ def iso(t):
 def classify(username: str, name: str):
     for key in (username, name):
         key = (key or "").upper()
+        key = key.strip()
         for prefix, label, kind in CARTS:
+            # 後埔：A01、Teacher 06、教務處01 這種「代號＋數字」的名稱，數字就是格號
+            m = re.match(rf"^{re.escape(prefix)}[-_ ]?(\d+)$", key)
+            if m:
+                return prefix, label, kind, int(m.group(1))
             if re.search(rf"(^|[-_]){re.escape(prefix)}[-_]", key):
                 m = re.search(r"-(\d+)\s*$", key)
                 return prefix, label, kind, (int(m.group(1)) if m else None)
