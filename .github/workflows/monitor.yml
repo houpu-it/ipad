@@ -2,9 +2,9 @@ name: iPad 電量監控（每 30 分鐘）
 
 on:
   schedule:
-    # 主要由 Google Apps Script 鬧鐘每 30 分鐘觸發；GitHub 內建排程常延遲好幾小時，只當備援（每 6 小時）
-    # GitHub 整點最塞，故意錯開分鐘數（UTC 時間）
-    - cron: "23 */6 * * *"
+    # 後埔：主要由 Google Apps Script 鬧鐘在上班日 8:00–18:00 每小時觸發，週六日暫停
+    # GitHub 內建排程常延遲，只當備援：上班日台灣時間 9:23、13:23、17:23（UTC 1:23、5:23、9:23）
+    - cron: "23 1,5,9 * * 1-5"
   workflow_dispatch:
     inputs:
       initialize_history:
