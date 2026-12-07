@@ -193,7 +193,7 @@
       </div>
       <div class="c-head">
         <div class="c-badge" style="background:${colorOf(label)}">${esc(badgeChar(label))}</div>
-        <div><h2>${esc(label)}・iPad 電量</h2><p>資料時間 ${genTxt}（${ago(data.generatedAt, '更新')}）・每 30 分鐘抓一次</p></div>
+        <div><h2>${esc(label)}・iPad 電量</h2><p>資料時間 ${genTxt}（${ago(data.generatedAt, '更新')}）・上班日 8–18 點每小時更新</p></div>
       </div>
       <div class="c-sec" style="margin-top:12px"><h3>📊 本週使用率</h3>
         <div class="c-use">
