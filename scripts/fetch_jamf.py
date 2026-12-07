@@ -138,7 +138,8 @@ def iso(t):
 
 
 def classify(username: str, name: str):
-    for key in (username, name):
+    # 後埔：先看裝置名稱再看使用者名稱（Hpes IT 03 的使用者是 Teacher14，不能被分到老師機）
+    for key in (name, username):
         key = (key or "").upper()
         key = key.strip()
         for prefix, label, kind in CARTS:
