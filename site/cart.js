@@ -253,7 +253,7 @@
     if (pb) pb.hidden = true;
     page.hidden = false;
     if (data) renderCart(label); else page.innerHTML = '<p class="hint">讀取中…</p>';
-    document.title = `${label}｜iPad 電量監控站`;
+    document.title = `${label}｜平板管理`;
     window.scrollTo(0, 0);
   }
 
