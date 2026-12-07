@@ -38,6 +38,7 @@
   const colorOf = (label) => PALETTE[[...label].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
   // AC2：管理描述檔過期（遠端救不回來，要用 Apple Configurator 2 重置）
   const AC2C = '#9b3fb5';
+  const CONNC = '#2b7bd9'; // 有開機連網，只是電量沒更新
   const DAY = 864e5;
   const isAC2 = (d) => !!d.mdmExpiresAt && new Date(d.mdmExpiresAt).getTime() < Date.now();
   const ac2Soon = (d) => !!d.mdmExpiresAt && !isAC2(d) && new Date(d.mdmExpiresAt).getTime() - Date.now() < 30 * DAY;
@@ -89,6 +90,10 @@
   .c-gone div.ac2 span{color:#9b3fb5;font-weight:700}
   .ac2-home ul{margin:6px 0 0;padding-left:20px}
   .ac2-home li{margin:4px 0}
+  .c-slot.conn{border-style:dashed;border-color:#2b7bd9}
+  .c-slot.conn .v{font-size:15px;color:#2b7bd9}
+  .c-gone div.conn{border-color:#2b7bd9}
+  .c-gone div.conn span{color:#2b7bd9;font-weight:700}
   .c-legend{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:var(--fs-sm);margin:10px 0 0}
   .c-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;border:2px solid var(--c);margin-right:4px;vertical-align:-1px}
   .c-use{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--bg);border-radius:12px;padding:12px 14px}
@@ -138,13 +143,14 @@
   function renderNav() {
     nav.innerHTML = `<span class="lbl">🚗 看單一台車：</span>${labels()
       .map((l) => `<a href="#cart=${encodeURIComponent(l)}">${esc(l.replace(/（.*?）/, ''))}</a>`).join('')}
+      <button type="button" class="qrall" id="sheetAll">🖨️ 各車巡車單</button>
       <button type="button" class="qrall" id="qrAll">🖨️ 列印全部 QR 碼</button>`;
   }
 
   function status(d, th) {
     if (isAC2(d)) return { key: 'ac2', c: AC2C };
     const h = hrs(d.reportedAt);
-    if (h > th.staleHours) return { key: 'gone', c: 'var(--stale)' };
+    if (h > th.staleHours) return hrs(d.contactAt) <= th.staleHours ? { key: 'conn', c: CONNC } : { key: 'gone', c: 'var(--stale)' };
     const f = d.flags || [];
     let c = 'var(--ok)';
     if (d.battery != null && d.battery < th.low) c = 'var(--low)';
@@ -164,6 +170,7 @@
     }
     const gone = list.filter((d) => isAC2(d) || hrs(d.reportedAt) > th.staleHours);
     const ac2 = gone.filter(isAC2);
+    const conn = gone.filter((d) => !isAC2(d) && hrs(d.contactAt) <= th.staleHours);
     const todo = list.filter((d) => !gone.includes(d) && ((d.flags || []).some((f) => FLAG[f]) || ac2Soon(d)));
     todo.sort((a, b) => (a.battery ?? 101) - (b.battery ?? 101));
     const ok = list.length - gone.length - todo.length;
@@ -179,6 +186,7 @@
         <button class="c-btn" type="button" data-act="home">‹ 全部充電車</button>
         <span class="sp"></span>
         <button class="c-btn" type="button" data-act="copy">📋 複製要處理清單</button>
+        <button class="c-btn" type="button" data-act="sheet">🖨️ 列印巡車單</button>
         <button class="c-btn pri" type="button" data-act="qr">▦ QR 碼</button>
       </div>
       <div class="c-head">
@@ -206,6 +214,7 @@
         <div class="c-grid">${list.map((d) => {
           const s = status(d, th);
           if (s.key === 'ac2') return `<div class="c-slot ac2" style="--c:${AC2C}" title="${esc(d.name)}・管理描述檔 ${ymd(d.mdmExpiresAt)} 過期"><span class="n">${esc(slotText(d))}</span><span class="v">AC2</span></div>`;
+          if (s.key === 'conn') return `<div class="c-slot conn" style="--c:${CONNC}" title="${esc(d.name)}・${esc(ago(d.contactAt, '連線'))}，電量${esc(ago(d.reportedAt))}"><span class="n">${esc(slotText(d))}</span><span class="v">連線</span></div>`;
           const isGone = s.key === 'gone';
           const days = Number.isFinite(hrs(d.reportedAt)) ? `${Math.floor(hrs(d.reportedAt) / 24)}天` : '無';
           return `<div class="c-slot ${isGone ? 'gone' : s.key === 'old' ? 'old' : ''}" style="--c:${s.c}" title="${esc(d.name)}・${esc(ago(d.reportedAt))}">
@@ -215,15 +224,16 @@
         <div class="c-legend">
           <span><i style="--c:var(--ok)"></i>50% 以上</span><span><i style="--c:var(--low)"></i>低於 50%</span>
           <span><i style="--c:var(--crit)"></i>低於 20%</span><span><i style="--c:var(--night)"></i>半夜沒充飽</span>
-          <span>淡色：超過 4 小時沒回報</span><span><i style="--c:var(--stale);border-style:dashed"></i>3 天以上沒回報（寫幾天）</span><span><i style="--c:#9b3fb5"></i>AC2：管理描述檔過期，請返廠重置 AC2</span>
+          <span>淡色：超過 4 小時沒回報</span><span><i style="--c:var(--stale);border-style:dashed"></i>3 天以上沒回報（寫幾天）</span><span><i style="--c:#2b7bd9;border-style:dashed"></i>連線：有開機連網，只是電量沒更新</span><span><i style="--c:#9b3fb5"></i>AC2：管理描述檔過期，請返廠重置 AC2</span>
         </div>
       </div>
 
       ${gone.length ? `<div class="c-sec"><h3>📴 沒回報（${gone.length} 台）</h3>
         <div class="c-gone">${gone.map((d) => (isAC2(d)
           ? `<div class="ac2"><b>${esc(slotText(d))}</b><span>AC2</span></div>`
+          : conn.includes(d) ? `<div class="conn"><b>${esc(slotText(d))}</b><span>有連線</span></div>`
           : `<div><b>${esc(slotText(d))}</b><span>${esc(ago(d.reportedAt, ''))}</span></div>`)).join('')}</div>
-        <p class="hint">${ac2.length ? `標「AC2」的 ${ac2.length} 台管理描述檔已過期、遠端救不回來，請返廠用 Apple Configurator 2 重置；` : ''}${gone.length > ac2.length ? `其他 ${gone.length - ac2.length} 台很久沒連上 Wi-Fi，可能沒開機、沒電關機或不在車上，有空請開機連網。` : ''}</p>
+        <p class="hint">${ac2.length ? `標「AC2」的 ${ac2.length} 台管理描述檔已過期、遠端救不回來，請返廠用 Apple Configurator 2 重置；` : ''}${conn.length ? `藍色「有連線」的 ${conn.length} 台有開機連網，只是電量還沒回報，通常不用處理；` : ''}${gone.length > ac2.length + conn.length ? `其他 ${gone.length - ac2.length - conn.length} 台很久沒連上 Wi-Fi，可能沒開機、沒電關機或不在車上，有空請開機連網。` : ''}</p>
       </div>` : ''}
 
       <div class="c-sec"><h3>📊 本週使用率</h3>
@@ -331,6 +341,83 @@
     }
   }
 
+  // ---- 每車巡車單（一車一張：說明給老師看、單子留給老師、要處理的 iPad 帶回） ----
+  function parts(label) {
+    const th = data.thresholds || { low: 50, critical: 20, staleHours: 72 };
+    const list = (data.devices || []).filter((d) => d.cartLabel === label)
+      .sort((a, b) => (a.slot ?? 999) - (b.slot ?? 999) || a.name.localeCompare(b.name));
+    const gone = list.filter((d) => isAC2(d) || hrs(d.reportedAt) > th.staleHours);
+    const todo = list.filter((d) => !gone.includes(d) && ((d.flags || []).some((f) => FLAG[f]) || ac2Soon(d)));
+    todo.sort((a, b) => (a.battery ?? 101) - (b.battery ?? 101));
+    return { th, list, gone, todo };
+  }
+
+  async function printSheets(labelsToPrint) {
+    const w = window.open('', '_blank');
+    if (!w) { alert('瀏覽器擋住了新視窗，請允許彈出視窗後再試一次。'); return; }
+    w.document.write('<p style="font:16px sans-serif;padding:20px">巡車單產生中…</p>');
+    const box = '<span class="bx">□</span>';
+    const today = (() => { const t = new Date(Date.now() + TZ_MS); return `${t.getUTCFullYear() - 1911}/${t.getUTCMonth() + 1}/${t.getUTCDate()}`; })();
+    const school = data?.school?.shortName || '';
+    try {
+      const pages = [];
+      for (const label of labelsToPrint) {
+        const { th, list, gone, todo } = parts(label);
+        const qr = await qrDataUrl(cartUrl(label), 256).catch(() => '');
+        const rows = [...todo, ...gone].map((d) => {
+          let why;
+          if (isAC2(d)) why = '<b>AC2</b>：管理描述檔過期，請帶回資訊組重置';
+          else if (gone.includes(d)) why = hrs(d.contactAt) <= th.staleHours ? '有連線，電量沒更新' : `${esc(ago(d.reportedAt))}，請開機連上 Wi-Fi`;
+          else why = [...(d.flags || []).filter((f) => FLAG[f]).map((f) => FLAG[f].t), ...(ac2Soon(d) ? [`描述檔 ${ymd(d.mdmExpiresAt)} 到期`] : [])].join('、');
+          return `<tr><td class="no">${esc(slotText(d))}</td><td class="pc">${isAC2(d) ? 'AC2' : gone.includes(d) ? '—' : `${d.battery ?? '?'}%`}</td><td>${why}</td>
+            <td class="ck">${box}換線後會充<br>${box}換一格會充<br>${box}充電孔有問題</td><td class="ck">${box}已開機連網<br>${box}iPad 帶回資訊組</td></tr>`;
+        }).join('');
+        const grid = list.map((d) => {
+          const s = status(d, th);
+          const v = s.key === 'ac2' ? 'AC2' : s.key === 'conn' ? '連線' : s.key === 'gone' ? `${Math.floor(hrs(d.reportedAt) / 24) || '?'}天` : `${d.battery ?? '?'}`;
+          const mark = todo.includes(d) || gone.includes(d);
+          return `<div class="g ${mark ? 'mk' : ''} ${s.key}"><span>${esc(slotText(d))}</span><b>${v}</b></div>`;
+        }).join('');
+        pages.push(`<section class="page">
+          <header><div><h1>${esc(label)}・iPad 巡車單</h1><p>${esc(school)} 資訊組・${today} 列印・共 ${list.length} 台</p></div>${qr ? `<div class="qr"><img src="${qr}" alt=""><small>掃描看最新狀況</small></div>` : ''}</header>
+          <div class="note"><b>給保管老師：</b>這台車有 <b>${todo.length + gone.length}</b> 台平板需要看一下。請照下表檢查、打勾，這張單子留在車上；勾「iPad 帶回資訊組」的平板，請貼上便利貼送到資訊組。謝謝您 🙏</div>
+          ${rows ? `<table><thead><tr><th>號碼</th><th>電量</th><th>狀況</th><th colspan="2">檢查結果（打勾）</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="ok">這台車目前沒有要處理的平板 👍</p>'}
+          <h2>每一格（粗框＝要看）</h2><div class="grid">${grid}</div>
+          <footer>檢查人：＿＿＿＿＿＿　檢查日期：＿＿＿＿＿＿　備註：＿＿＿＿＿＿＿＿＿＿＿＿＿＿</footer>
+        </section>`);
+      }
+      w.document.open();
+      w.document.write(`<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>巡車單</title><style>
+        @page{size:A4;margin:12mm}
+        body{font-family:system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#1f2a2e;margin:0;font-size:11pt}
+        .page{page-break-after:always;break-after:page}
+        .page:last-child{page-break-after:auto;break-after:auto}
+        header{display:flex;justify-content:space-between;align-items:flex-start;gap:10mm;border-bottom:2px solid #1f2a2e;padding-bottom:3mm}
+        h1{font-size:20pt;margin:0} header p{margin:1mm 0 0;color:#5d6a70}
+        .qr{text-align:center} .qr img{width:26mm;height:26mm;display:block} .qr small{font-size:8pt;color:#5d6a70}
+        .note{border:1.5px solid #1f2a2e;border-radius:3mm;padding:3mm 4mm;margin:4mm 0;line-height:1.6}
+        table{width:100%;border-collapse:collapse;margin-top:2mm}
+        th,td{border:1px solid #9aa1a8;padding:2mm;vertical-align:top;text-align:left}
+        th{background:#eee;font-size:10pt}
+        td.no{font-size:16pt;font-weight:800;width:14mm;text-align:center}
+        td.pc{width:14mm;text-align:center;font-weight:700}
+        td.ck{font-size:9.5pt;line-height:1.8;white-space:nowrap;width:30mm}
+        .bx{font-size:12pt;margin-right:1mm}
+        h2{font-size:12pt;margin:5mm 0 2mm}
+        .grid{display:grid;grid-template-columns:repeat(10,1fr);gap:1.5mm}
+        .g{border:1px solid #9aa1a8;border-radius:1.5mm;text-align:center;padding:1mm 0;font-size:9pt}
+        .g span{display:block;color:#5d6a70;font-size:8pt} .g b{font-size:11pt}
+        .g.mk{border:2.5px solid #1f2a2e}
+        .g.gone{border-style:dashed} .g.conn{border-style:dashed}
+        .ok{font-size:13pt;margin:6mm 0}
+        footer{margin-top:6mm;font-size:10pt}
+      </style></head><body>${pages.join('')}<script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+      w.document.close();
+    } catch (e) {
+      w.document.body.innerHTML = '<p style="font:16px sans-serif;padding:20px">產生巡車單失敗，請重新整理後再試。</p>';
+    }
+  }
+
   // ---- 按鈕 ----
   page.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
@@ -340,9 +427,15 @@
     if (b.dataset.act === 'usage') { e.preventDefault(); try { localStorage.setItem('hpes-view', 'usage'); } catch (err) { /* 沒關係 */ } leave('#usage'); }
     if (b.dataset.act === 'qr' && label) showQR(label);
     if (b.dataset.act === 'copy' && label) copyTodo(label);
+    if (b.dataset.act === 'sheet' && label) printSheets([label]);
   });
   nav.addEventListener('click', (e) => {
     if (e.target.id === 'qrAll' && data) printQR(labels());
+    if (e.target.id === 'sheetAll' && data) {
+      const need = labels().filter((l) => { const p = parts(l); return p.todo.length || p.gone.length; });
+      if (!need.length) { toast('每台車都沒有要處理的平板 👍'); return; }
+      printSheets(need);
+    }
   });
 
   async function copyTodo(label) {
