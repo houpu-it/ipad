@@ -49,10 +49,11 @@
   // ---- 樣式 ----
   const style = document.createElement('style');
   style.textContent = `
-  .cartnav{display:flex;gap:8px;align-items:center;overflow-x:auto;padding:10px 0 4px;scrollbar-width:thin}
+  .cartnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0 4px;scrollbar-width:thin}
   .cartnav .lbl{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
   .cartnav a,.cartnav button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:var(--fs-sm);text-decoration:none;cursor:pointer;white-space:nowrap;min-height:36px;display:inline-flex;align-items:center}
   .cartnav a:hover{border-color:var(--brand)}
+  .cartnav select{flex:1 1 180px;max-width:300px;min-height:42px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:6px 10px;font:inherit;font-size:var(--fs-md)}
   .cartnav .qrall{background:var(--brand);color:#fff;border-color:var(--brand)}
   #cartPage .c-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
   #cartPage .c-top .sp{flex:1}
@@ -141,8 +142,10 @@
   }
 
   function renderNav() {
-    nav.innerHTML = `<span class="lbl">🚗 看單一台車：</span>${labels()
-      .map((l) => `<a href="#cart=${encodeURIComponent(l)}">${esc(l.replace(/（.*?）/, ''))}</a>`).join('')}
+    const cur = currentCart() || '';
+    nav.innerHTML = `<label class="lbl" for="cartSel">🚗 看單一台車：</label><select id="cartSel">
+      <option value="">全部充電車</option>${labels()
+      .map((l) => `<option value="${esc(l)}"${l === cur ? ' selected' : ''}>${esc(l.replace(/（.*?）/, ''))}</option>`).join('')}</select>
       <button type="button" class="qrall" id="sheetAll">🖨️ 各車巡車單</button>
       <button type="button" class="qrall" id="qrAll">🖨️ 列印全部 QR 碼</button>`;
   }
@@ -183,7 +186,6 @@
 
     page.innerHTML = `
       <div class="c-top">
-        <button class="c-btn" type="button" data-act="home">‹ 全部充電車</button>
         <span class="sp"></span>
         <button class="c-btn" type="button" data-act="copy">📋 複製要處理清單</button>
         <button class="c-btn" type="button" data-act="sheet">🖨️ 列印巡車單</button>
@@ -253,6 +255,8 @@
     const pb = document.getElementById('printSheetBtn');
     if (pb) pb.hidden = true;
     page.hidden = false;
+    const sel = document.getElementById('cartSel');
+    if (sel) sel.value = label;
     if (data) renderCart(label); else page.innerHTML = '<p class="hint">讀取中…</p>';
     document.title = `${label}｜平板管理`;
     window.scrollTo(0, 0);
@@ -429,6 +433,11 @@
     if (b.dataset.act === 'qr' && label) showQR(label);
     if (b.dataset.act === 'copy' && label) copyTodo(label);
     if (b.dataset.act === 'sheet' && label) printSheets([label]);
+  });
+  nav.addEventListener('change', (e) => {
+    if (e.target.id !== 'cartSel') return;
+    if (e.target.value) location.hash = '#cart=' + encodeURIComponent(e.target.value);
+    else leave('');
   });
   nav.addEventListener('click', (e) => {
     if (e.target.id === 'qrAll' && data) printQR(labels());
