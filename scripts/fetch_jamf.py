@@ -195,8 +195,6 @@ def build(devs, prev, now):
         contact = parse_time(g.get("lastContactDate"))
         # 後埔：管理描述檔到期日（過期就要用 Apple Configurator 2 重置）
         mdm_exp = parse_time(g.get("mdmProfileExpiration") or g.get("mdmProfileExpirationDate"))
-        if not out:
-            log("GENERAL 欄位：" + ", ".join(sorted(g.keys())))
 
         hist = [list(p) for p in prev_by_id.get(did, {}).get("history", [])]
         if rep and bat is not None and all(p[0] != iso(rep) for p in hist):
