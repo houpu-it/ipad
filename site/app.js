@@ -4,8 +4,10 @@
   const DONE_KEY = 'ipadBatt.done.v1';
   const PREF_KEY = 'ipadBatt.pref.v1';
   const REFRESH_MS = 5 * 60 * 1000;
-  // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
-  const STALE_DATA_MIN = 70;
+  // 後埔：上班日 8:00–18:00 每小時抓一次，晚上與週六日暫停；只有上班時間超過 130 分鐘沒更新才提醒「可能延遲」
+  const STALE_DATA_MIN = 130;
+  const inWorkTime = () => { const t = new Date(Date.now() + 8 * 3600e3); const d = t.getUTCDay(); const h = t.getUTCHours(); return d >= 1 && d <= 5 && h >= 9 && h <= 19; };
+  const lateNow = (age) => inWorkTime() && age >= STALE_DATA_MIN;
   const APP_VERSION = '1.6.5'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
@@ -121,8 +123,8 @@
   function renderStatus() {
     if (dataReadFailed) return;
     const age = (Date.now() - Date.parse(data.generatedAt)) / 60000;
-    $('#status').className = 'status ' + (age < STALE_DATA_MIN ? 'fresh' : 'old');
-    $('#statusText').textContent = `資料更新於 ${when(data.generatedAt)}（${ago(data.generatedAt)}）${data.inventoryCommandAt ? `・${ago(data.inventoryCommandAt)}已請平板回報` : ''}${age >= STALE_DATA_MIN ? '・自動更新可能延遲' : ''}`;
+    $('#status').className = 'status ' + (!lateNow(age) ? 'fresh' : 'old');
+    $('#statusText').textContent = `資料更新於 ${when(data.generatedAt)}（${ago(data.generatedAt)}）${data.inventoryCommandAt ? `・${ago(data.inventoryCommandAt)}已請平板回報` : ''}${lateNow(age) ? '・自動更新可能延遲' : ''}`;
   }
 
   function todoItems() {
