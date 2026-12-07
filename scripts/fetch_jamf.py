@@ -193,6 +193,10 @@ def build(devs, prev, now):
         bat = h.get("batteryLevel")
         rep = parse_time(g.get("lastInventoryUpdateDate"))
         contact = parse_time(g.get("lastContactDate"))
+        # 後埔：管理描述檔到期日（過期就要用 Apple Configurator 2 重置）
+        mdm_exp = parse_time(g.get("mdmProfileExpiration") or g.get("mdmProfileExpirationDate"))
+        if not out:
+            log("GENERAL 欄位：" + ", ".join(sorted(g.keys())))
 
         hist = [list(p) for p in prev_by_id.get(did, {}).get("history", [])]
         if rep and bat is not None and all(p[0] != iso(rep) for p in hist):
@@ -236,7 +240,7 @@ def build(devs, prev, now):
         out.append({
             "id": did, "name": name, "user": user, "cart": cart, "cartLabel": cart_label,
             "kind": kind, "slot": slot, "model": h.get("model") or "", "battery": bat,
-            "reportedAt": iso(rep), "contactAt": iso(contact), "trend": trend,
+            "reportedAt": iso(rep), "contactAt": iso(contact), "mdmExpiresAt": iso(mdm_exp), "trend": trend,
             "flags": flags, "nightOf": night_of, "history": hist,
         })
     return out
