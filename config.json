@@ -25,7 +25,6 @@
     { "prefix": "Hpes IT", "label": "資訊組 Hpes IT", "kind": "student" },
     { "prefix": "教務處", "label": "教務處", "kind": "student" },
     { "prefix": "lib", "label": "圖書館 lib", "kind": "student" },
-    { "prefix": "圖書館", "label": "圖書館", "kind": "student" },
     { "prefix": "資優", "label": "資優班", "kind": "student" },
     { "prefix": "自然", "label": "自然教室", "kind": "student" },
     { "prefix": "本土語", "label": "本土語", "kind": "student" },
