@@ -204,7 +204,7 @@
     panel.innerHTML = `
       <div class="panel-head"><div>
         <h2>📊 教育部使用率</h2>
-        <p class="hint">${esc(s.termName)}・${pLabel}從 ${md(since)} 起算・資料每 30 分鐘更新</p>
+        <p class="hint">${esc(s.termName)}・${pLabel}從 ${md(since)} 起算・上班日 8–18 點每小時更新</p>
       </div></div>
 
       <div class="u-periods" role="group" aria-label="選擇期間">
@@ -251,7 +251,7 @@
         <h3 style="color:var(--ink);font-size:var(--fs-md);margin:0 0 6px">怎麼算</h3>
         照教育部 MDM 網站「載具使用情形」的算法：平板在一段期間裡有任何一天連上學校的管理系統（開機、連上 Wi-Fi 就會），就算這台有用；有用的台數 ÷ 總台數（共 ${cur.total} 台，含 Jamf 裡所有平板）就是使用率。
         教育部看的是一整個學期（8/1–1/31 或 2/1–7/31），目標 ${GOAL}%；今天、本週、本月是讓你追進度用的。
-        教育部每週日更新一次，這裡每 30 分鐘更新，兩邊可能差幾台。
+        教育部每週日更新一次，這裡上班日 8–18 點每小時更新（週六日暫停），兩邊可能差幾台。
       </div>`;
   }
 
