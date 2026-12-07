@@ -193,6 +193,14 @@
         <div class="c-badge" style="background:${colorOf(label)}">${esc(badgeChar(label))}</div>
         <div><h2>${esc(label)}・iPad 電量</h2><p>資料時間 ${genTxt}（${ago(data.generatedAt, '更新')}）・每 30 分鐘抓一次</p></div>
       </div>
+      <div class="c-sec" style="margin-top:12px"><h3>📊 本週使用率</h3>
+        <div class="c-use">
+          <b style="color:${upct >= 90 ? 'var(--ok)' : 'var(--crit)'}">${upct}%</b>
+          <span>${used.length}/${list.length} 台這週有連上管理系統${upct >= 90 ? '，已達 90% 👍' : ''}</span>
+        </div>
+        ${notUsed.length ? `<p class="hint">還沒連上：${notUsed.map((d) => esc(slotText(d))).join('、')}。開機、連上學校 Wi-Fi 一次就算。</p>` : ''}
+        <p class="hint"><a href="./#usage" data-act="usage">看全校使用率 ›</a></p>
+      </div>
       <div class="c-sum">
         <div style="--c:var(--crit)"><b>${todo.length}</b><span>要處理</span></div>
         <div style="--c:var(--stale)"><b>${gone.length}</b><span>沒回報${ac2.length ? `（含 AC2 ${ac2.length} 台）` : ''}</span></div>
@@ -236,14 +244,7 @@
         <p class="hint">${ac2.length ? `標「AC2」的 ${ac2.length} 台管理描述檔已過期、遠端救不回來，請返廠用 Apple Configurator 2 重置；` : ''}${conn.length ? `藍色「有連線」的 ${conn.length} 台有開機連網，只是電量還沒回報，通常不用處理；` : ''}${gone.length > ac2.length + conn.length ? `其他 ${gone.length - ac2.length - conn.length} 台很久沒連上 Wi-Fi，可能沒開機、沒電關機或不在車上，有空請開機連網。` : ''}</p>
       </div>` : ''}
 
-      <div class="c-sec"><h3>📊 本週使用率</h3>
-        <div class="c-use">
-          <b style="color:${upct >= 90 ? 'var(--ok)' : 'var(--crit)'}">${upct}%</b>
-          <span>${used.length}/${list.length} 台這週有連上管理系統${upct >= 90 ? '，已達 90% 👍' : ''}</span>
-        </div>
-        ${notUsed.length ? `<p class="hint">還沒連上：${notUsed.map((d) => esc(slotText(d))).join('、')}。開機、連上學校 Wi-Fi 一次就算。</p>` : ''}
-        <p class="hint"><a href="./#usage" data-act="usage">看全校使用率 ›</a></p>
-      </div>`;
+`;
   }
 
   function enter(label) {
