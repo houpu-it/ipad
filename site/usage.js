@@ -55,7 +55,8 @@
   // ---- 樣式（沿用原本的顏色變數） ----
   const css = `
   .vtabs{display:flex;gap:6px;background:var(--line);padding:6px;border-radius:999px;margin:0 0 clamp(12px,1.6vw,20px);max-width:520px}
-  .vtabs button{flex:1;border:0;background:transparent;border-radius:999px;padding:10px 12px;font:inherit;font-size:var(--fs-md);font-weight:700;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px}
+  .vtabs button{flex:1;border:0;background:transparent;border-radius:999px;padding:10px 12px;font:inherit;font-size:var(--fs-md);font-weight:700;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;white-space:nowrap}
+  @media (max-width:420px){.vtabs button{font-size:var(--fs-sm);padding:8px 6px;gap:5px}}
   .vtabs button[aria-selected="true"]{background:var(--brand);color:#fff;box-shadow:var(--shadow)}
   .vtabs .badge{background:#fff;color:var(--ok);border-radius:999px;padding:2px 10px;font-size:var(--fs-sm)}
   .vtabs .badge.bad{color:var(--crit)}
