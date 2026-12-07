@@ -36,6 +36,12 @@
   };
   const PALETTE = ['#d93a2b', '#1f6f5c', '#5b5bd6', '#e8890c', '#2b7bd9', '#9b3fb5', '#2f9e5b', '#c2185b'];
   const colorOf = (label) => PALETTE[[...label].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
+  // AC2：管理描述檔過期（遠端救不回來，要用 Apple Configurator 2 重置）
+  const AC2C = '#9b3fb5';
+  const DAY = 864e5;
+  const isAC2 = (d) => !!d.mdmExpiresAt && new Date(d.mdmExpiresAt).getTime() < Date.now();
+  const ac2Soon = (d) => !!d.mdmExpiresAt && !isAC2(d) && new Date(d.mdmExpiresAt).getTime() - Date.now() < 30 * DAY;
+  const ymd = (iso) => { const t = new Date(new Date(iso).getTime() + TZ_MS); return `${t.getUTCFullYear()}/${t.getUTCMonth() + 1}/${t.getUTCDate()}`; };
 
   let data = null;
 
@@ -73,6 +79,16 @@
   .c-slot.old{opacity:.5}
   .c-slot.gone{border-style:dashed;border-color:var(--stale)}
   .c-slot.gone .v{font-size:15px;color:var(--muted)}
+  .c-slot.ac2{background:#f6eefa}
+  .c-slot.ac2 .v{color:#9b3fb5;font-size:16px}
+  .c-gone{display:flex;flex-wrap:wrap;gap:8px}
+  .c-gone div{border:2px dashed var(--stale);border-radius:12px;padding:6px 12px;text-align:center;min-width:76px}
+  .c-gone div.ac2{border:2px solid #9b3fb5;background:#f6eefa}
+  .c-gone b{display:block;font-size:var(--fs-md)}
+  .c-gone span{font-size:13px;color:var(--muted)}
+  .c-gone div.ac2 span{color:#9b3fb5;font-weight:700}
+  .ac2-home ul{margin:6px 0 0;padding-left:20px}
+  .ac2-home li{margin:4px 0}
   .c-legend{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:var(--fs-sm);margin:10px 0 0}
   .c-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;border:2px solid var(--c);margin-right:4px;vertical-align:-1px}
   .c-use{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--bg);border-radius:12px;padding:12px 14px}
@@ -126,6 +142,7 @@
   }
 
   function status(d, th) {
+    if (isAC2(d)) return { key: 'ac2', c: AC2C };
     const h = hrs(d.reportedAt);
     if (h > th.staleHours) return { key: 'gone', c: 'var(--stale)' };
     const f = d.flags || [];
@@ -145,8 +162,9 @@
         <p>找不到「${esc(label)}」，可能車名改了。請回到首頁重新選。</p>`;
       return;
     }
-    const gone = list.filter((d) => hrs(d.reportedAt) > th.staleHours);
-    const todo = list.filter((d) => hrs(d.reportedAt) <= th.staleHours && (d.flags || []).some((f) => FLAG[f]));
+    const gone = list.filter((d) => isAC2(d) || hrs(d.reportedAt) > th.staleHours);
+    const ac2 = gone.filter(isAC2);
+    const todo = list.filter((d) => !gone.includes(d) && ((d.flags || []).some((f) => FLAG[f]) || ac2Soon(d)));
     todo.sort((a, b) => (a.battery ?? 101) - (b.battery ?? 101));
     const ok = list.length - gone.length - todo.length;
     const ws = weekStart();
@@ -169,7 +187,7 @@
       </div>
       <div class="c-sum">
         <div style="--c:var(--crit)"><b>${todo.length}</b><span>要處理</span></div>
-        <div style="--c:var(--stale)"><b>${gone.length}</b><span>3 天以上沒回報</span></div>
+        <div style="--c:var(--stale)"><b>${gone.length}</b><span>沒回報${ac2.length ? `（含 AC2 ${ac2.length} 台）` : ''}</span></div>
         <div style="--c:var(--ok)"><b>${ok}</b><span>正常</span></div>
       </div>
 
@@ -178,7 +196,8 @@
           <div class="c-item"><div class="no">${esc(slotText(d))}</div><div>
             <span class="pc" style="color:${status(d, th).c}">${d.battery ?? '?'}%</span>
             ${(d.flags || []).filter((f) => FLAG[f]).map((f) => `<span class="c-tag" style="background:${FLAG[f].c}">${FLAG[f].t}</span>`).join('')}
-            <p>${esc(FLAG[(d.flags || []).find((f) => FLAG[f])].why)}</p>
+            ${ac2Soon(d) ? `<span class="c-tag" style="background:${AC2C}">描述檔 ${ymd(d.mdmExpiresAt)} 到期</span>` : ''}
+            <p>${esc((d.flags || []).some((f) => FLAG[f]) ? FLAG[(d.flags || []).find((f) => FLAG[f])].why : '管理描述檔快到期了。到期前請開機、連上學校 Wi-Fi，讓 Jamf 有機會自動更新；過期就要用 AC2 重置。')}</p>
             <p>${esc(d.name)}・${ago(d.reportedAt)}</p></div></div>`).join('')}</div>`
         : '<p class="hint">這台車目前沒有要處理的平板 👍</p>'}
       </div>
@@ -186,6 +205,7 @@
       <div class="c-sec"><h3>🔋 每一台的電量</h3>
         <div class="c-grid">${list.map((d) => {
           const s = status(d, th);
+          if (s.key === 'ac2') return `<div class="c-slot ac2" style="--c:${AC2C}" title="${esc(d.name)}・管理描述檔 ${ymd(d.mdmExpiresAt)} 過期"><span class="n">${esc(slotText(d))}</span><span class="v">AC2</span></div>`;
           const isGone = s.key === 'gone';
           const days = Number.isFinite(hrs(d.reportedAt)) ? `${Math.floor(hrs(d.reportedAt) / 24)}天` : '無';
           return `<div class="c-slot ${isGone ? 'gone' : s.key === 'old' ? 'old' : ''}" style="--c:${s.c}" title="${esc(d.name)}・${esc(ago(d.reportedAt))}">
@@ -195,9 +215,16 @@
         <div class="c-legend">
           <span><i style="--c:var(--ok)"></i>50% 以上</span><span><i style="--c:var(--low)"></i>低於 50%</span>
           <span><i style="--c:var(--crit)"></i>低於 20%</span><span><i style="--c:var(--night)"></i>半夜沒充飽</span>
-          <span>淡色：超過 4 小時沒回報</span><span><i style="--c:var(--stale);border-style:dashed"></i>3 天以上沒回報（寫幾天）</span>
+          <span>淡色：超過 4 小時沒回報</span><span><i style="--c:var(--stale);border-style:dashed"></i>3 天以上沒回報（寫幾天）</span><span><i style="--c:#9b3fb5"></i>AC2：管理描述檔過期，請返廠重置 AC2</span>
         </div>
       </div>
+
+      ${gone.length ? `<div class="c-sec"><h3>📴 沒回報（${gone.length} 台）</h3>
+        <div class="c-gone">${gone.map((d) => (isAC2(d)
+          ? `<div class="ac2"><b>${esc(slotText(d))}</b><span>AC2</span></div>`
+          : `<div><b>${esc(slotText(d))}</b><span>${esc(ago(d.reportedAt, ''))}</span></div>`)).join('')}</div>
+        <p class="hint">${ac2.length ? `標「AC2」的 ${ac2.length} 台管理描述檔已過期、遠端救不回來，請返廠用 Apple Configurator 2 重置；` : ''}${gone.length > ac2.length ? `其他 ${gone.length - ac2.length} 台很久沒連上 Wi-Fi，可能沒開機、沒電關機或不在車上，有空請開機連網。` : ''}</p>
+      </div>` : ''}
 
       <div class="c-sec"><h3>📊 本週使用率</h3>
         <div class="c-use">
@@ -321,12 +348,14 @@
   async function copyTodo(label) {
     const th = data.thresholds || { staleHours: 72 };
     const list = data.devices.filter((d) => d.cartLabel === label);
-    const todo = list.filter((d) => hrs(d.reportedAt) <= th.staleHours && (d.flags || []).some((f) => FLAG[f]));
-    const gone = list.filter((d) => hrs(d.reportedAt) > th.staleHours);
+    const gone = list.filter((d) => isAC2(d) || hrs(d.reportedAt) > th.staleHours);
+    const todo = list.filter((d) => !gone.includes(d) && (d.flags || []).some((f) => FLAG[f]));
     const lines = [`🔋 ${label} 要處理的平板：`];
     if (todo.length) todo.forEach((d) => lines.push(`• ${slotText(d)} 號 ${d.battery ?? '?'}%｜${(d.flags || []).filter((f) => FLAG[f]).map((f) => FLAG[f].t).join('、')}`));
     else lines.push('• 沒有 👍');
-    if (gone.length) lines.push(`📴 3 天以上沒回報：${gone.map((d) => slotText(d)).join('、')}（請開機連上 Wi-Fi）`);
+    const ac2 = gone.filter(isAC2);
+    if (ac2.length) lines.push(`🟣 要用 AC2 重置：${ac2.map((d) => slotText(d)).join('、')}（請帶回資訊組）`);
+    if (gone.length > ac2.length) lines.push(`📴 3 天以上沒回報：${gone.filter((d) => !isAC2(d)).map((d) => slotText(d)).join('、')}（請開機連上 Wi-Fi）`);
     lines.push(`👉 ${cartUrl(label)}`);
     const text = lines.join('\n');
     try { await navigator.clipboard.writeText(text); toast('已複製，可以貼到 LINE'); }
@@ -342,6 +371,24 @@
     toast.timer = setTimeout(() => t.classList.remove('show'), 2500);
   }
 
+  // ---- 首頁：要用 AC2 重置的平板 ----
+  let homeBox = null;
+  function renderHomeAC2() {
+    const list = (data.devices || []).filter(isAC2);
+    if (!homeBox) {
+      homeBox = document.createElement('section');
+      homeBox.className = 'panel ac2-home';
+      const anchor = document.getElementById('staleList')?.closest('section');
+      if (anchor) anchor.before(homeBox); else main.appendChild(homeBox);
+      const up = document.getElementById('usage');
+      homeBox.hidden = document.body.classList.contains('cart-mode') || !!(up && !up.hidden);
+    }
+    homeBox.style.display = list.length ? '' : 'none';
+    homeBox.innerHTML = `<div class="panel-head"><div><h2>🟣 要用 AC2 重置的平板（${list.length} 台）</h2>
+      <p class="hint">管理描述檔已過期，遠端救不回來。請把平板帶回資訊組，用 Mac 的 Apple Configurator 2 重置後重新註冊，才會再被 Jamf 管理、算進使用率。</p></div></div>
+      <ul>${list.map((d) => `<li><b>${esc(d.kind === 'other' || d.slot == null ? d.name : `${d.cartLabel} ${slotText(d)} 號`)}</b>・描述檔 ${ymd(d.mdmExpiresAt)} 過期・${esc(ago(d.contactAt, '連線'))}</li>`).join('')}</ul>`;
+  }
+
   // ---- 讀資料 ----
   async function load() {
     try {
@@ -353,6 +400,7 @@
       return;
     }
     renderNav();
+    renderHomeAC2();
     const label = currentCart();
     if (label) renderCart(label);
   }
