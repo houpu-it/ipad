@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def load_config(path=None):
     """讀 config.json（學校名稱、分車、門檻），並設定下面會用到的全域值。"""
-    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, CARTS, NAMED, OTHER
+    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, CARTS, NAMED, OTHER, RETIRED
     CFG = json.load(open(path or os.path.join(ROOT, "config.json"), encoding="utf-8"))
     th = CFG.get("thresholds", {})
     LOW = th.get("low", 50)                  # 低於這個百分比 → 需要追蹤
@@ -51,6 +51,8 @@ def load_config(path=None):
     NAMED = {n.strip().upper(): (c["prefix"].upper(), c["label"], c.get("kind", "student"))
              for c in CFG.get("carts", []) for n in c.get("names", [])}
     OTHER = CFG.get("otherLabel", "其他")
+    # 後埔：Jamf「部門」設成這個名稱的平板＝已除帳，不列入電量監控、推播與使用率，另外放在 data.json 的 retired
+    RETIRED = (CFG.get("retiredDepartment") or "已除帳").strip()
     return CFG
 
 
@@ -126,6 +128,15 @@ class Jamf:
                 return out
             page += 1
 
+    def departments(self):
+        """部門 id → 名稱（後埔：用部門「已除帳」標示已除帳的平板）；讀不到就回空的，不影響電量監控。"""
+        try:
+            d = self.get("/api/v1/departments?page-size=1000")
+            return {str(x.get("id")): x.get("name") or "" for x in (d or {}).get("results", [])}
+        except Exception as e:
+            log("讀不到部門清單：", type(e).__name__)
+            return {}
+
 
 def parse_time(s):
     if not s:
@@ -189,15 +200,23 @@ def charged_since(hist, since_iso, rise=2):
     return False
 
 
-def build(devs, prev, now):
+def build(devs, prev, now, depts=None):
     prev_by_id = {str(d["id"]): d for d in prev.get("devices", [])}
     cutoff = now - dt.timedelta(days=HISTORY_DAYS)
-    out = []
+    out, retired = [], []
     for x in devs:
         g, h, ul = x.get("general") or {}, x.get("hardware") or {}, x.get("userAndLocation") or {}
         did = str(x.get("mobileDeviceId"))
         name = g.get("displayName") or ""
         user = ul.get("username") or ""
+        dept = ul.get("department")
+        if isinstance(dept, dict):
+            dept = dept.get("name")
+        dept = (dept or (depts or {}).get(str(ul.get("departmentId") or ""), "") or "").strip()
+        if dept == RETIRED:
+            retired.append({"id": did, "name": name, "model": h.get("model") or "",
+                            "contactAt": iso(parse_time(g.get("lastContactDate")))})
+            continue
         cart, cart_label, kind, slot = classify(user, name)
         bat = h.get("batteryLevel")
         rep = parse_time(g.get("lastInventoryUpdateDate"))
@@ -250,7 +269,7 @@ def build(devs, prev, now):
             "reportedAt": iso(rep), "contactAt": iso(contact), "mdmExpiresAt": iso(mdm_exp), "trend": trend,
             "flags": flags, "nightOf": night_of, "history": hist,
         })
-    return out
+    return out, retired
 
 
 def summarize(devices):
@@ -352,8 +371,10 @@ def main():
         raise SystemExit(f"無法使用上一輪資料，為保護紀錄已停止更新：{e}") from e
     now = dt.datetime.now(UTC)
     jamf = Jamf(os.environ["JAMF_URL"])
+    depts = {}
     try:
         devs = jamf.login_and_fetch()
+        depts = jamf.departments()
         last_cmd = parse_time(prev.get("inventoryCommandAt"))
         interval = float(os.environ.get("JAMF_UPDATE_INTERVAL_MIN") or 30)
         if os.environ.get("JAMF_SEND_UPDATE_INVENTORY") == "1":
@@ -385,7 +406,7 @@ def main():
     finally:
         jamf.logout()
 
-    devices = build(devs, prev, now)
+    devices, retired = build(devs, prev, now, depts)
     data = {
         "generatedAt": iso(now),
         "school": CFG.get("school", {}),
@@ -396,6 +417,7 @@ def main():
         "jamfUrl": (CFG.get("jamfConsoleUrl") or os.environ.get("JAMF_URL") or "").rstrip("/"),
         "summary": summarize(devices),
         "devices": devices,
+        "retired": retired,  # 後埔：Jamf 部門為「已除帳」的平板（只放名稱、機型、最後連線）
         "alerted": notify(devices, prev, now),
         "inventoryCommandAt": iso(last_cmd),
     }
