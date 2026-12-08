@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>平板配對器</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+body{margin:0;background:#111;color:#fff;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;padding:12px 16px 40px}
+h1{font-size:19px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+h1 small{font-size:14px;color:#aaa;font-weight:400}
+.sel{display:flex;gap:8px;margin-bottom:8px}
+select,input{font-size:17px;padding:10px;border-radius:10px;border:0;background:#2a2a2a;color:#fff;min-width:0}
+.sel select{flex:1}
+#now{background:#1d3b2a;border-radius:12px;padding:10px 14px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+#now b{font-size:30px;letter-spacing:1px}
+#now span{font-size:14px;color:#bfe3cc;text-align:right}
+#cam{background:#000;border-radius:12px;overflow:hidden;min-height:180px;max-height:46vh}
+#cam p{padding:20px;text-align:center}
+.tools{display:flex;gap:8px;margin:8px 0}
+.tools button{flex:none;padding:8px 12px;font-size:15px;background:#333;color:#fff}
+.tools button.on{background:#fff;color:#111}
+button{border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:600}
+.row{display:flex;gap:8px;margin-top:8px}
+.row button{flex:1}
+.ok{background:#2e7d4f;color:#fff}.warn{background:#b26a00;color:#fff}.ghost{background:#e8e8e8;color:#1f2a2e}.bad{background:#b3261e;color:#fff}.blue{background:#1f5fbf;color:#fff}
+.man{display:flex;gap:8px;margin-top:8px}
+.man input{flex:1}
+#pre{flex:none;width:118px;color:#bbb}
+#note{position:fixed;left:12px;right:12px;top:12px;z-index:9;display:none;border-radius:12px;padding:14px 16px;font-size:18px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+#ask{display:none;background:#fff;color:#1f2a2e;border-radius:12px;padding:12px;margin-top:8px;font-size:16px}
+#list{margin-top:12px;font-size:15px;line-height:1.5}
+#list .it{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #2a2a2a}
+#list .it b{min-width:64px;display:inline-block}
+#list .it .x{background:none;color:#f88;padding:0 6px;font-size:15px}
+#list .sent{color:#8c8}
+.muted{color:#999;font-size:14px}
+hr{border:0;border-top:1px solid #333;margin:14px 0}
+</style>
+</head>
+<body>
+<h1>📱 平板配對器 <small id="stat"></small></h1>
+<div class="sel">
+  <select id="cart"><option>載入中…</option></select>
+  <select id="slot"></select>
+</div>
+<div id="now"><b id="cur">—</b><span id="curInfo">掃財產標籤，就配給這台</span></div>
+<div id="cam"></div>
+<div class="tools" id="tools"></div>
+<div class="row">
+  <button class="warn" id="skip">⚠️ 標籤壞了，跳過</button>
+  <button class="ghost" id="undo">↩︎ 退回上一筆</button>
+</div>
+<div class="man">
+  <input id="pre" value="314010103-" aria-label="財產編號前段">
+  <input id="num" inputmode="numeric" placeholder="掃不到就打後幾碼，例 1500" aria-label="財產編號後段">
+  <button class="blue" id="manOk">填入</button>
+</div>
+<div id="ask"></div>
+<div id="note"></div>
+<div class="row">
+  <button class="ok" id="send">📤 送出這車到財產總表</button>
+</div>
+<div id="list"></div>
+<hr>
+<div class="row">
+  <button class="ghost" id="copy">📋 複製全部（貼到試算表）</button>
+  <button class="bad" id="clear">清除全部</button>
+</div>
+<p class="muted">配對結果先存在這支手機裡，關掉網頁也不會不見。每掃完一車按「送出這車」，最後到試算表選單「資訊財產 → 套用平板配對」。<br>這一頁不存任何財產資料，平板名單來自平板管理（Jamf）。</p>
+<script>
+/* 後埔國小：平板配對器（一次性小工具）。
+   車與號碼的選單來自平板管理公開的 data.json（只有平板名稱）；
+   掃到的財產編號只存在這支手機的瀏覽器（localStorage），按「送出」才交給資訊財產管理 App。 */
+(function(){
+  const DATA_URL='data.json';   /* 同一個網站（houpu-it.github.io/ipad）的平板名單 */
+  const APP_URL='https://script.google.com/macros/s/AKfycbzzx0WLMOtLbdGP7rL_MzNl84yeeRLephYvKnZKvRgB9WuW2xUWuch_w3ICSgKFUnJS/exec';
+  const KEY='hpes-pair-v1';
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let st={pairs:{},cart:'',hist:[]};
+  try{ const v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&v.pairs) st=Object.assign(st,v); }catch(e){}
+  function save(){ try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(e){} }
+  let carts=[], byCart={}, cur='', pause=false, last={}, sc=null, ac=null, noteTimer=null;
+
+  function note(txt,ok){ const n=$('note'); n.textContent=txt; n.style.background=ok?'#2e7d4f':'#ffd54a'; n.style.color=ok?'#fff':'#111'; n.style.display='block'; clearTimeout(noteTimer); noteTimer=setTimeout(()=>{ n.style.display='none'; },1800); }
+  function beep(ok){
+    try{ if(navigator.vibrate) navigator.vibrate(ok?80:[80,60,80]); }catch(e){}
+    try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(); o.frequency.value=ok?880:330; o.connect(ac.destination); o.start(); o.stop(ac.currentTime+0.12); }catch(e){}
+  }
+  function names(){ return byCart[st.cart]||[]; }
+  function idOwner(id){ return Object.keys(st.pairs).find(n=>st.pairs[n].id===id); }
+
+  function stat(){
+    const all=Object.keys(st.pairs), unsent=all.filter(n=>!st.pairs[n].sent).length;
+    $('stat').textContent='已配 '+all.length+(unsent?'｜未送 '+unsent:'');
+  }
+  function fillSlots(){
+    const ns=names();
+    $('slot').innerHTML=ns.map(d=>'<option value="'+esc(d.name)+'">'+(st.pairs[d.name]?'✓ ':'')+esc(d.name)+'</option>').join('');
+    if(cur && ns.some(d=>d.name===cur)) $('slot').value=cur;
+  }
+  function setCur(name){ cur=name||''; $('cur').textContent=cur||'—'; const p=st.pairs[cur];
+    $('curInfo').textContent = p ? (p.id ? '已配：'+p.id : '已跳過（'+p.note+'）') : '掃財產標籤，就配給這台';
+    fillSlots(); }
+  function nextFree(from){
+    const ns=names(), i=ns.findIndex(d=>d.name===from);
+    for(let k=i+1;k<ns.length;k++) if(!st.pairs[ns[k].name]) return ns[k].name;
+    return '';
+  }
+  function firstFree(){ const d=names().find(d=>!st.pairs[d.name]); return d?d.name:''; }
+  function render(){
+    stat();
+    const ns=names(); let done=0;
+    const rows=ns.map(d=>{ const p=st.pairs[d.name]; if(!p) return ''; done++;
+      return '<div class="it"><span><b>'+esc(d.name)+'</b> '+(p.id?esc(p.id):'⚠️ '+esc(p.note))+'</span><span>'+(p.sent?'<span class="sent">已送</span>':'')+'<button class="x" data-del="'+esc(d.name)+'">✕</button></span></div>'; }).join('');
+    $('list').innerHTML='<div class="muted">'+esc(st.cart)+'：'+done+' / '+ns.length+' 台</div>'+rows;
+  }
+  function assign(id,noteTxt){
+    if(!cur){ beep(false); note('這車都配完了，請換一車或選號碼'); return; }
+    if(id){
+      const own=idOwner(id);
+      if(own && own!==cur){
+        pause=true; beep(false);
+        $('ask').innerHTML='<b>'+esc(id)+'</b><br>已經配給 <b>'+esc(own)+'</b>，要改配給 <b>'+esc(cur)+'</b> 嗎？<div class="row"><button class="warn" data-a="move">改配給 '+esc(cur)+'</button><button class="ghost" data-a="no">不要</button></div>';
+        $('ask').dataset.id=id; $('ask').dataset.own=own; $('ask').style.display='block';
+        return;
+      }
+    }
+    put(cur,id,noteTxt);
+  }
+  function put(name,id,noteTxt){
+    st.pairs[name]={id:id||'',note:noteTxt||'',t:Date.now(),sent:false};
+    st.hist.push(name); if(st.hist.length>200) st.hist=st.hist.slice(-200);
+    save(); beep(!!id);
+    note(id ? '✅ '+name+' ← '+id : '⚠️ '+name+' 先跳過', !!id);
+    setCur(nextFree(name)); render();
+  }
+  $('ask').addEventListener('click',e=>{
+    const b=e.target.closest('[data-a]'); if(!b) return;
+    if(b.dataset.a==='move'){ delete st.pairs[$('ask').dataset.own]; put(cur,$('ask').dataset.id,''); }
+    $('ask').style.display='none'; $('ask').innerHTML=''; pause=false;
+  });
+
+  function parse(t){ t=String(t||'').trim(); const m=t.match(/[?&]id=([^&]+)/); if(m) return decodeURIComponent(m[1]); return t.split('!')[0].trim(); }
+  function hit(text){
+    if(pause) return;
+    const id=parse(text), now=Date.now();
+    if(!id) return;
+    if(last[id] && now-last[id]<3000) return;
+    last[id]=now;
+    if(!/^\d{5,12}-\d{4,8}$/.test(id)){ beep(false); note('這不是財產標籤：'+id.slice(0,30)); return; }
+    if(st.pairs[cur] && st.pairs[cur].id===id) return;
+    assign(id,'');
+  }
+
+  $('cart').onchange=()=>{ st.cart=$('cart').value; save(); setCur(firstFree()||(names()[0]||{}).name); render(); };
+  $('slot').onchange=()=>setCur($('slot').value);
+  $('skip').onclick=()=>{ if(cur) put(cur,'','標籤無法辨識'); };
+  $('undo').onclick=()=>{
+    const n=st.hist.pop(); if(!n||!st.pairs[n]){ note('沒有可以退回的'); return; }
+    delete st.pairs[n]; save();
+    const d=Object.keys(byCart).find(c=>byCart[c].some(x=>x.name===n));
+    if(d && d!==st.cart){ st.cart=d; $('cart').value=d; }
+    setCur(n); render(); note('已退回 '+n+'，請重掃');
+  };
+  $('manOk').onclick=()=>{
+    const v=$('num').value.trim(), pre=$('pre').value.trim();
+    if(!v) return;
+    const id = v.includes('-') ? v : (pre.endsWith('-')?pre:pre+'-')+v.replace(/\D/g,'').padStart(6,'0');
+    if(!/^\d{5,12}-\d{4,8}$/.test(id)){ note('財產編號格式不對：'+id); return; }
+    $('num').value=''; assign(id,'');
+  };
+  $('list').addEventListener('click',e=>{
+    const b=e.target.closest('[data-del]'); if(!b) return;
+    const n=b.dataset.del; if(!confirm('刪除 '+n+' 的配對？')) return;
+    delete st.pairs[n]; save(); setCur(n); render();
+  });
+
+  function b64url(s){ const u=new TextEncoder().encode(s); let b=''; u.forEach(c=>b+=String.fromCharCode(c)); return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+  $('send').onclick=()=>{
+    const list=names().map(d=>d.name).filter(n=>st.pairs[n]&&!st.pairs[n].sent).map(n=>[n,st.pairs[n].id,st.pairs[n].note]);
+    if(!list.length){ note('這車沒有還沒送出的配對'); return; }
+    if(!confirm('把 '+st.cart+' 的 '+list.length+' 筆配對送到財產總表？\n會開一個新分頁，看到「已收到」就成功了。')) return;
+    window.open(APP_URL+'?pairs='+b64url(JSON.stringify(list)),'_blank');
+    list.forEach(p=>{ st.pairs[p[0]].sent=true; }); save(); render();
+  };
+  $('copy').onclick=()=>{
+    const ns=Object.keys(st.pairs);
+    if(!ns.length){ note('還沒有配對'); return; }
+    const tsv='平板名稱\t財產編號\t備註\n'+ns.map(n=>n+'\t'+st.pairs[n].id+'\t'+st.pairs[n].note).join('\n');
+    const done=()=>note('已複製 '+ns.length+' 筆，貼到試算表「平板配對匯入」分頁的 A1',true);
+    if(navigator.clipboard) navigator.clipboard.writeText(tsv).then(done).catch(()=>prompt('請全選複製：',tsv));
+    else prompt('請全選複製：',tsv);
+  };
+  $('clear').onclick=()=>{
+    const n=Object.keys(st.pairs).length, unsent=Object.keys(st.pairs).filter(k=>!st.pairs[k].sent).length;
+    if(!n) return;
+    if(!confirm('清除這支手機上全部 '+n+' 筆配對？'+(unsent?'\n其中 '+unsent+' 筆還沒送出！':''))) return;
+    st.pairs={}; st.hist=[]; save(); setCur(firstFree()); render();
+  };
+
+  /* 鏡頭：放大倍數＋手電筒（有支援的手機才會出現） */
+  function setupTools(){
+    let c={}; try{ c=sc.getRunningTrackCapabilities()||{}; }catch(e){}
+    let html='';
+    if(c.zoom && c.zoom.max>1){
+      const zs=[3,5,8].filter(z=>z>=(c.zoom.min||1) && z<=c.zoom.max);
+      if(!zs.includes(8) && c.zoom.max>(zs[zs.length-1]||1)) zs.push(Math.floor(c.zoom.max*10)/10);
+      html+=zs.map(z=>'<button data-z="'+z+'">'+z+'x</button>').join('');
+      setTimeout(()=>setZoom(zs.includes(5)?5:zs[zs.length-1]),0);
+    }
+    if(c.torch) html+='<button data-t="1">🔦 手電筒</button>';
+    $('tools').innerHTML=html;
+  }
+  let torch=false;
+  function setZoom(z){ try{ sc.applyVideoConstraints({advanced:[{zoom:z}]}).catch(()=>{}); }catch(e){}
+    document.querySelectorAll('#tools [data-z]').forEach(b=>b.classList.toggle('on',+b.dataset.z===z)); }
+  $('tools').onclick=e=>{
+    const z=e.target.closest('[data-z]'); if(z){ setZoom(+z.dataset.z); return; }
+    const t=e.target.closest('[data-t]');
+    if(t){ torch=!torch; try{ sc.applyVideoConstraints({advanced:[{torch:torch}]}).catch(()=>{}); }catch(e){} t.classList.toggle('on',torch); }
+  };
+  function startCam(){
+    try{
+      sc=new Html5Qrcode('cam',{formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE],verbose:false});
+      sc.start({facingMode:'environment'},
+        {fps:15, qrbox:(w,h)=>{ const s=Math.floor(Math.min(w,h)*0.8); return {width:s,height:s}; },
+         videoConstraints:{facingMode:'environment', aspectRatio:1, width:{ideal:1440}, height:{ideal:1440}}},
+        hit,()=>{})
+        .then(setupTools)
+        .catch(err=>{ $('cam').innerHTML='<p>開不了鏡頭（'+esc(err&&err.message||err)+'）<br>請允許這個網頁使用相機後重新整理。<br>也可以用下面的「打後幾碼」配對。</p>'; });
+    }catch(e){ $('cam').innerHTML='<p>掃描元件載入失敗，請重新整理再試。</p>'; }
+  }
+
+  /* 載入平板名單：依車分組、依格號排序 */
+  fetch(DATA_URL+'?t='+Date.now()).then(r=>r.json()).then(d=>{
+    (d.devices||[]).forEach(x=>{ const c=x.cartLabel||'其他'; (byCart[c]=byCart[c]||[]).push(x); });
+    const pf=x=>String(x.name).toUpperCase().replace(/[\s\d]+$/,'');   /* 名稱的英文代號（ZL、ZT…），同一車先依代號再依格號 */
+    Object.values(byCart).forEach(a=>a.sort((p,q)=>pf(p).localeCompare(pf(q))||(p.slot==null)-(q.slot==null)||(p.slot||0)-(q.slot||0)||String(p.name).localeCompare(String(q.name),'zh-Hant',{numeric:true})));
+    carts=[...new Set((d.carts||[]).concat(Object.keys(byCart)))].filter(c=>byCart[c]);
+    const isCar=c=>/^[A-Ya-y] 車/.test(c);   /* A～Y 學生車排前面 */
+    carts=carts.filter(isCar).concat(carts.filter(c=>!isCar(c)));
+    $('cart').innerHTML=carts.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'（'+byCart[c].length+'）</option>').join('');
+    if(!st.cart || !byCart[st.cart]) st.cart=carts[0];
+    $('cart').value=st.cart;
+    setCur(firstFree()||(names()[0]||{}).name); render();
+  }).catch(()=>{ $('cart').innerHTML='<option>讀不到平板名單</option>'; note('讀不到平板管理的名單，請確認網路後重新整理'); });
+  startCam();
+})();
+</script>
+</body>
+</html>
