@@ -51,8 +51,8 @@ def load_config(path=None):
     NAMED = {n.strip().upper(): (c["prefix"].upper(), c["label"], c.get("kind", "student"))
              for c in CFG.get("carts", []) for n in c.get("names", [])}
     OTHER = CFG.get("otherLabel", "其他")
-    # 後埔：Jamf「部門」設成這個名稱的平板＝已除帳但仍留用：照常監控電量、使用率，只在 data.json 加上 "retired": true 供財產對帳
-    RETIRED = (CFG.get("retiredDepartment") or "已除帳").strip()
+    # 後埔：Jamf「部門」設成這個名稱的平板＝除帳留用：照常監控電量、使用率，只在 data.json 加上 "retired": true 供財產對帳
+    RETIRED = (CFG.get("retiredDepartment") or "除帳留用").strip()
     return CFG
 
 
@@ -129,7 +129,7 @@ class Jamf:
             page += 1
 
     def departments(self):
-        """部門 id → 名稱（後埔：用部門「已除帳」標示已除帳的平板）；讀不到就回空的，不影響電量監控。"""
+        """部門 id → 名稱（後埔：用部門「除帳留用」標示已除帳的平板）；讀不到就回空的，不影響電量監控。"""
         try:
             d = self.get("/api/v1/departments?page-size=1000")
             return {str(x.get("id")): x.get("name") or "" for x in (d or {}).get("results", [])}
