@@ -51,7 +51,7 @@ def load_config(path=None):
     NAMED = {n.strip().upper(): (c["prefix"].upper(), c["label"], c.get("kind", "student"))
              for c in CFG.get("carts", []) for n in c.get("names", [])}
     OTHER = CFG.get("otherLabel", "其他")
-    # 後埔：Jamf「部門」設成這個名稱的平板＝已除帳，不列入電量監控、推播與使用率，另外放在 data.json 的 retired
+    # 後埔：Jamf「部門」設成這個名稱的平板＝已除帳但仍留用：照常監控電量、使用率，只在 data.json 加上 "retired": true 供財產對帳
     RETIRED = (CFG.get("retiredDepartment") or "已除帳").strip()
     return CFG
 
@@ -203,7 +203,7 @@ def charged_since(hist, since_iso, rise=2):
 def build(devs, prev, now, depts=None):
     prev_by_id = {str(d["id"]): d for d in prev.get("devices", [])}
     cutoff = now - dt.timedelta(days=HISTORY_DAYS)
-    out, retired = [], []
+    out = []
     for x in devs:
         g, h, ul = x.get("general") or {}, x.get("hardware") or {}, x.get("userAndLocation") or {}
         did = str(x.get("mobileDeviceId"))
@@ -213,10 +213,6 @@ def build(devs, prev, now, depts=None):
         if isinstance(dept, dict):
             dept = dept.get("name")
         dept = (dept or (depts or {}).get(str(ul.get("departmentId") or ""), "") or "").strip()
-        if dept == RETIRED:
-            retired.append({"id": did, "name": name, "model": h.get("model") or "",
-                            "contactAt": iso(parse_time(g.get("lastContactDate")))})
-            continue
         cart, cart_label, kind, slot = classify(user, name)
         bat = h.get("batteryLevel")
         rep = parse_time(g.get("lastInventoryUpdateDate"))
@@ -269,7 +265,9 @@ def build(devs, prev, now, depts=None):
             "reportedAt": iso(rep), "contactAt": iso(contact), "mdmExpiresAt": iso(mdm_exp), "trend": trend,
             "flags": flags, "nightOf": night_of, "history": hist,
         })
-    return out, retired
+        if dept == RETIRED:
+            out[-1]["retired"] = True
+    return out
 
 
 def summarize(devices):
@@ -406,7 +404,7 @@ def main():
     finally:
         jamf.logout()
 
-    devices, retired = build(devs, prev, now, depts)
+    devices = build(devs, prev, now, depts)
     data = {
         "generatedAt": iso(now),
         "school": CFG.get("school", {}),
@@ -417,7 +415,6 @@ def main():
         "jamfUrl": (CFG.get("jamfConsoleUrl") or os.environ.get("JAMF_URL") or "").rstrip("/"),
         "summary": summarize(devices),
         "devices": devices,
-        "retired": retired,  # 後埔：Jamf 部門為「已除帳」的平板（只放名稱、機型、最後連線）
         "alerted": notify(devices, prev, now),
         "inventoryCommandAt": iso(last_cmd),
     }
