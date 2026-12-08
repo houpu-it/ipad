@@ -11,6 +11,10 @@ on:
         description: '首次架站且資料檔不存在時，建立空白紀錄'
         type: boolean
         default: false
+      inventory:
+        description: '順便請所有平板立刻回報電量（網頁「更新資料」按鈕會勾這個；30 分鐘內最多送一次）'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["site/**", "scripts/**", "config.json", ".github/workflows/monitor.yml"]
@@ -68,7 +72,8 @@ jobs:
           JAMF_CLIENT_ID: ${{ secrets.JAMF_CLIENT_ID }}
           JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
           GCHAT_WEBHOOK: ${{ secrets.GCHAT_WEBHOOK }}
-          JAMF_SEND_UPDATE_INVENTORY: ${{ vars.JAMF_SEND_UPDATE_INVENTORY }}
+          # 後埔：網頁「更新資料」按鈕觸發時（inventory=true）也請平板回報；其他時候照 Variables 設定
+          JAMF_SEND_UPDATE_INVENTORY: ${{ inputs.inventory && '1' || vars.JAMF_SEND_UPDATE_INVENTORY }}
           JAMF_UPDATE_INTERVAL_MIN: ${{ vars.JAMF_UPDATE_INTERVAL_MIN }}
         run: python scripts/fetch_jamf.py --prev prev.json --out site/data.json
 
