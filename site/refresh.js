@@ -3,6 +3,7 @@
  * 金鑰在 Apps Script 裡，網頁只知道下面這個網址；沒有通關碼它不會做任何事。
  * 通關碼第一次按時輸入，這台裝置會記住（localStorage hpes-run-pin）；通關碼錯了會清掉重問。
  * 冷卻 5 分鐘、錯 5 次鎖 15 分鐘都在 Apps Script 那邊控制。
+ * 原本的「↻ 重新整理」按鈕（#reload，app.js 會用到所以不刪）在這裡藏起來。
  */
 (() => {
   'use strict';
@@ -18,6 +19,7 @@
   const style = document.createElement('style');
   style.textContent = `
   .run-btn{white-space:nowrap}
+  #reload{display:none!important} /* 使用者決定拿掉「↻ 重新整理」，只留「🔄 更新資料」（跑完會自動重讀） */
   .run-btn:disabled{opacity:.6;cursor:wait}
   .run-btn .ic{display:inline-block}
   .run-btn.busy .ic{animation:run-spin 1s linear infinite}
