@@ -105,8 +105,9 @@ class Jamf:
     def get(self, path):
         return self._req("GET", path, {"Authorization": "Bearer " + self.token, "Accept": "application/json"})
 
-    def post(self, path, raw=False):
-        return self._req("POST", path, {"Authorization": "Bearer " + self.token, "Accept": "application/json"}, b"", raw=raw)
+    def post(self, path, raw=False, timeout=60):
+        return self._req("POST", path, {"Authorization": "Bearer " + self.token, "Accept": "application/json"}, b"",
+                         timeout=timeout, raw=raw)
 
     def logout(self):
         try:
@@ -359,15 +360,26 @@ def main():
             # 「請平板回報」照設定的間隔送（預設 30 分鐘；排程每 30 分鐘跑一次，所以每次都會送）；
             # 留 5 分鐘緩衝，避免排程時間些微提早造成整整跳過一輪
             if last_cmd is None or (now - last_cmd).total_seconds() >= (interval - 5) * 60:
-                ids = ",".join(str(d["mobileDeviceId"]) for d in devs if (d.get("general") or {}).get("managed"))
-                try:
-                    jamf.post(f"/JSSResource/mobiledevicecommands/command/UpdateInventory/id/{ids}", raw=True)
+                # 後埔：800 多台一次送，Jamf 常超過 60 秒才回應而逾時，所以每 200 台一批、每批最多等 90 秒（4 批最壞 6 分鐘，流程上限 10 分鐘）
+                ids = [str(d["mobileDeviceId"]) for d in devs if (d.get("general") or {}).get("managed")]
+                sent = 0
+                for i in range(0, len(ids), 200):
+                    batch = ids[i:i + 200]
+                    try:
+                        jamf.post("/JSSResource/mobiledevicecommands/command/UpdateInventory/id/" + ",".join(batch),
+                                  raw=True, timeout=90)
+                        sent += len(batch)
+                    except urllib.error.HTTPError as e:
+                        log("送出更新電量指令失敗：", e.code)
+                    except TimeoutError:
+                        # 逾時通常是 Jamf 還在處理，指令多半已經建立；算已送，避免 30 分鐘內重複送
+                        sent += len(batch)
+                        log(f"第 {i // 200 + 1} 批回應逾時（指令可能已送出）")
+                    except Exception as e:
+                        log("送出更新電量指令失敗：", type(e).__name__)
+                if sent:
                     last_cmd = now
-                    log(f"已請 {ids.count(',') + 1} 台平板回報最新電量")
-                except urllib.error.HTTPError as e:
-                    log("送出更新電量指令失敗：", e.code)
-                except Exception as e:
-                    log("送出更新電量指令失敗：", type(e).__name__)
+                    log(f"已請 {sent} 台平板回報最新電量")
             else:
                 log(f"距上次請平板回報不到 {interval:.0f} 分鐘，這次略過")
     finally:
