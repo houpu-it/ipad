@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>掃描財產標籤</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+body{margin:0;background:#111;color:#fff;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;padding:12px 16px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:17px;gap:8px}
+#ttl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#prog{font-size:22px;font-weight:700;white-space:nowrap}
+#cam{background:#000;border-radius:12px;overflow:hidden;min-height:200px;max-height:62vh}
+#cam p{padding:20px;text-align:center}
+#zoom{display:none;gap:8px;margin-bottom:8px}
+#zoom button{padding:8px;font-size:15px;background:#333;color:#fff}
+#zoom button.on{background:#fff;color:#111}
+.hint{margin:8px 0 0;color:#aaa;font-size:14px;text-align:center}
+#note{position:fixed;left:12px;right:12px;top:12px;z-index:9;display:none;background:#ffd54a;color:#111;border-radius:12px;padding:14px 16px;font-size:17px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+#msg{display:none;background:#fff;color:#1f2a2e;border-radius:12px;padding:12px;margin-top:10px;font-size:15px}
+.row{display:flex;gap:8px;margin-top:10px}
+button{flex:1;border:0;border-radius:10px;padding:14px;font-size:16px;font-weight:600}
+.ok{background:#2e7d4f;color:#fff}.warn{background:#b26a00;color:#fff}.ghost{background:#eee;color:#1f2a2e}
+.bad{background:#b3261e;color:#fff;flex:none;padding:8px 14px;font-size:15px}
+#log{margin-top:8px;color:#ddd;font-size:15px;max-height:32vh;overflow:auto;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="top"><b id="ttl">掃描財產標籤</b><span id="prog"></span><button id="end" class="bad">結束</button></div>
+<div id="zoom"></div>
+<div id="cam"></div>
+<p class="hint">手機離標籤約 20 公分（太近對不到焦），讓 QR 落在框框裡、拿穩不要晃。</p>
+<div id="note"></div>
+<div id="msg"></div>
+<div id="log"></div>
+<script>
+/* 後埔國小 資訊財產管理：掃描頁。
+   這頁不存任何資料：盤點範圍由 App 開啟時放在網址 # 後面帶進來，
+   掃到的編號用 postMessage 傳回開啟它的 App（App 只接受這個網址來的訊息），由 App 存進試算表。 */
+(function(){
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let cfg;
+  try{
+    const b=atob(location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/'));
+    cfg=JSON.parse(new TextDecoder().decode(Uint8Array.from(b,c=>c.charCodeAt(0))));
+  }catch(e){
+    $('cam').innerHTML='<p>請從「資訊財產管理」App 按「連續盤點」或「單筆」開啟這一頁。</p>';
+    $('end').style.display='none';
+    return;
+  }
+  const names={}, done=new Set(), inScope=new Set(), sent=[], last={};
+  const doneAt={}, lastNote={};
+  (cfg.scope||[]).forEach(([id,t,d])=>{ names[id]=t; inScope.add(id); if(d){ done.add(id); if(typeof d==='string') doneAt[id]=d; } });
+  let noteTimer=null;
+  // 重複掃到已盤點的財產：畫面上方跳出黃色提醒（不會再存一次）
+  function note(txt){ const n=$('note'); n.textContent=txt; n.style.display='block'; clearTimeout(noteTimer); noteTimer=setTimeout(()=>{ n.style.display='none'; },2500); }
+  let pause=false, sc=null, ac=null;
+  $('ttl').textContent=cfg.title||'掃描財產標籤';
+  $('end').textContent=cfg.mode==='multi'?'結束盤點':'關閉';
+  function prog(){ if(cfg.mode==='multi') $('prog').textContent=[...inScope].filter(i=>done.has(i)).length+' / '+inScope.size; }
+  function log(i,t){ const d=document.createElement('div'); d.textContent=i+' '+t; $('log').prepend(d); }
+  function beep(ok){
+    try{ if(navigator.vibrate) navigator.vibrate(ok?80:[80,60,80]); }catch(e){}
+    try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(); o.frequency.value=ok?880:330; o.connect(ac.destination); o.start(); o.stop(ac.currentTime+0.12); }catch(e){}
+  }
+  function alive(){ try{ return !!(window.opener && !window.opener.closed); }catch(e){ return false; } }
+  function send(m){ sent.push(m); if(alive()){ try{ window.opener.postMessage(Object.assign({kind:'qrscan'},m),'*'); }catch(e){} } }
+  function parse(t){ t=String(t||'').trim(); const m=t.match(/[?&]id=([^&]+)/); if(m) return decodeURIComponent(m[1]); return t.split('!')[0].trim(); }
+  function hit(text){
+    if(pause) return;
+    const id=parse(text), now=Date.now();
+    if(!id) return;
+    if(cfg.mode==='multi' && done.has(id)){
+      if(lastNote[id] && now-lastNote[id]<2500) return;
+      lastNote[id]=now; beep(false);
+      const nm=names[id]||((cfg.prev||{})[id]||[])[0]||id;
+      note('↩️ 此筆已盤點過：'+nm+(doneAt[id]?'（'+doneAt[id]+'）':''));
+      log('↩️', nm+'（已盤點過）');
+      return;
+    }
+    if(last[id] && now-last[id]<4000) return;
+    last[id]=now;
+    if(cfg.mode!=='multi'){ pause=true; beep(true); send({t:'one',id}); finish(); return; }
+    if(!inScope.has(id)){
+      const pv=(cfg.prev||{})[id];   // 範圍外、但之前已經盤點過的財產：[品名, 盤點時間, 地點, 盤點人]
+      if(pv && !cfg.loc){ if(!(lastNote[id] && now-lastNote[id]<2500)){ lastNote[id]=now; beep(false); note('↩️ 此筆已盤點過：'+pv[0]+'（'+pv[1]+'）'); log('↩️', pv[0]+'（已於 '+pv[1]+' 盤點過）'); } return; }
+      pause=true; beep(false);
+      const box=$('msg');
+      if(pv){
+        box.innerHTML='<b>⚠️ '+esc(pv[0])+'</b><br>'+esc(id)+'<br>這件已於 <b>'+esc(pv[1])+'</b> 在 <b>'+esc(pv[2])+'</b> 盤點過'+(pv[3]?'（'+esc(pv[3])+'）':'')
+          +'<br>現在在 <b>'+esc(cfg.loc)+'</b> 又掃到它<div class="row"><button class="warn" data-a="mis">📍 改成位置不符</button><button class="ghost" data-a="skip">保留原紀錄</button></div>';
+        box.dataset.id=id; box.style.display='block';
+        return;
+      }
+      box.innerHTML = cfg.loc
+        ? '<b>'+esc(id)+'</b><br>不是登記在 <b>'+esc(cfg.loc)+'</b> 的財產<div class="row"><button class="warn" data-a="mis">📍 標記位置不符</button><button class="ghost" data-a="skip">略過</button></div>'
+        : '<b>'+esc(id)+'</b><br>不在這次盤點範圍<div class="row"><button class="ok" data-a="ok">✅ 仍標記已盤點</button><button class="ghost" data-a="skip">略過</button></div>';
+      box.dataset.id=id; box.style.display='block';
+      return;
+    }
+    if(done.has(id)){ log('↩️', names[id]+'（已盤點過）'); return; }
+    done.add(id); doneAt[id]='剛剛'; beep(true); send({t:'ok',id}); log('✅', names[id]); prog();
+  }
+  $('msg').addEventListener('click', e=>{
+    const b=e.target.closest('[data-a]'); if(!b) return;
+    const id=$('msg').dataset.id;
+    if(b.dataset.a==='mis'){ send({t:'mis',id,loc:cfg.loc}); log('📍', id+' → 位置不符'); }
+    if(b.dataset.a==='ok' && !done.has(id)){ done.add(id); send({t:'ok',id}); log('✅', id+'（範圍外）'); }
+    $('msg').style.display='none'; $('msg').innerHTML=''; pause=false;
+  });
+  function finish(){
+    try{ if(sc) sc.stop().catch(()=>{}); }catch(e){}
+    if(alive()){
+      try{ window.opener.postMessage({kind:'qrscan',t:'end',items:sent},'*'); }catch(e){}
+      window.close();
+      setTimeout(()=>{ $('cam').innerHTML='<p>已完成，可以關掉這個分頁，回到財產管理 App。</p>'; },500);
+    } else if(cfg.app && /^https:\/\/script\.google\.com\//.test(cfg.app)){
+      const one=sent.filter(m=>m.t==='one').map(m=>m.id);
+      const ok=sent.filter(m=>m.t==='ok').map(m=>m.id), mis=sent.filter(m=>m.t==='mis').map(m=>m.id);
+      location.href=cfg.app+'?'+(one.length ? 'id='+encodeURIComponent(one[0])
+        : 'mark='+encodeURIComponent(ok.join(','))+'&mis='+encodeURIComponent(mis.join(','))+'&loc='+encodeURIComponent(cfg.loc||''));
+    }
+  }
+  $('end').onclick=finish;
+  prog();
+  // 放大鏡頭：手機可以離遠一點（太近 iPhone 對不到焦），QR 看起來又夠大
+  function setZoom(z){
+    try{ sc.applyVideoConstraints({advanced:[{zoom:z}]}).catch(()=>{}); }catch(e){}
+    document.querySelectorAll('#zoom button').forEach(b=>b.classList.toggle('on', +b.dataset.z===z));
+  }
+  function setupZoom(){
+    let c={}; try{ c=sc.getRunningTrackCapabilities()||{}; }catch(e){}
+    if(!c.zoom || !(c.zoom.max>1)) return;
+    const zs=[3,5,8].filter(z=>z>=(c.zoom.min||1) && z<=c.zoom.max);
+    if(!zs.includes(8) && c.zoom.max>(zs[zs.length-1]||1)) zs.push(Math.floor(c.zoom.max*10)/10);   // 放不到 8 倍的手機，就給它最大倍數
+    $('zoom').innerHTML=zs.map(z=>'<button data-z="'+z+'">'+z+'x</button>').join('');
+    $('zoom').style.display='flex';
+    $('zoom').onclick=e=>{ const b=e.target.closest('[data-z]'); if(b) setZoom(+b.dataset.z); };
+    setZoom(zs.includes(5)?5:zs[zs.length-1]);
+  }
+  try{
+    sc=new Html5Qrcode('cam',{formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE],verbose:false});
+    sc.start({facingMode:'environment'},
+      {fps:15, qrbox:(w,h)=>{ const s=Math.floor(Math.min(w,h)*0.8); return {width:s,height:s}; },
+       videoConstraints:{facingMode:'environment', aspectRatio:1, width:{ideal:1440}, height:{ideal:1440}}},
+      hit,()=>{})
+      .then(setupZoom)
+      .catch(err=>{ $('cam').innerHTML='<p>開不了鏡頭（'+esc(err&&err.message||err)+'）<br>請允許這個網頁使用相機後重新整理。</p>'; });
+  }catch(e){ $('cam').innerHTML='<p>掃描元件載入失敗，請重新整理再試。</p>'; }
+})();
+</script>
+</body>
+</html>
