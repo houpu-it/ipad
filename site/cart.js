@@ -80,7 +80,12 @@
   .c-slot .fill{position:absolute;left:0;right:0;bottom:0;background:var(--c);opacity:.18}
   .c-slot.old{opacity:.5}
   .c-slot.gone{border-style:dashed;border-color:var(--stale)}
-  .c-slot.gone .v{font-size:15px;color:var(--muted)}
+  .c-slot.gone .v{font-size:15px;color:var(--muted);line-height:1.15}
+  .c-slot.gone .v small{display:block;font-size:12px;font-weight:600}
+  .c-slot .bt{position:relative;display:inline-block;width:46px;height:24px;margin:3px 5px 2px 0;border:2px solid var(--c);border-radius:6px;overflow:hidden;vertical-align:middle;box-sizing:border-box}
+  .c-slot .bt::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--p);background:var(--c);opacity:.28}
+  .c-slot .bt b{position:relative;display:block;font-size:14px;font-weight:800;line-height:20px;letter-spacing:-.3px}
+  .c-slot .nub{display:inline-block;width:4px;height:10px;margin-left:-5px;background:var(--c);border-radius:0 3px 3px 0;vertical-align:middle}
   .c-slot.ac2{background:#f6eefa}
   .c-slot.ac2 .v{color:#9b3fb5;font-size:16px}
   .c-gone{display:flex;flex-wrap:wrap;gap:8px}
@@ -226,15 +231,14 @@
           if (s.key === 'ac2') return `<div class="c-slot ac2" style="--c:${AC2C}" title="${esc(d.name)}・管理描述檔 ${ymd(d.mdmExpiresAt)} 過期"><span class="n">${esc(slotText(d))}</span><span class="v">AC2</span></div>`;
           if (s.key === 'conn') return `<div class="c-slot conn" style="--c:${CONNC}" title="${esc(d.name)}・${esc(ago(d.contactAt, '連線'))}，電量${esc(ago(d.reportedAt))}"><span class="n">${esc(slotText(d))}</span><span class="v">連線</span></div>`;
           const isGone = s.key === 'gone';
-          const days = Number.isFinite(hrs(d.reportedAt)) ? `${Math.floor(hrs(d.reportedAt) / 24)}天` : '無';
+          const days = `<small>離線</small>${Number.isFinite(hrs(d.reportedAt)) ? `${Math.floor(hrs(d.reportedAt) / 24)}天` : '?'}`;
           return `<div class="c-slot ${isGone ? 'gone' : s.key === 'old' ? 'old' : ''}" style="--c:${s.c}" title="${esc(d.name)}・${esc(ago(d.reportedAt))}">
-            ${isGone ? '' : `<span class="fill" style="height:${Math.max(0, Math.min(100, d.battery ?? 0))}%"></span>`}
-            <span class="n">${esc(slotText(d))}</span><span class="v">${isGone ? days : (d.battery ?? '?')}</span></div>`;
+            <span class="n">${esc(slotText(d))}</span>${isGone ? `<span class="v">${days}</span>` : `<span class="bt" style="--p:${Math.max(0, Math.min(100, d.battery ?? 0))}%"><b>${d.battery ?? '?'}%</b></span><span class="nub"></span>`}</div>`;
         }).join('')}</div>
         <div class="c-legend">
           <span><i style="--c:var(--ok)"></i>50% 以上</span><span><i style="--c:var(--low)"></i>低於 50%</span>
           <span><i style="--c:var(--crit)"></i>低於 20%</span><span><i style="--c:var(--night)"></i>半夜沒充飽</span>
-          <span>淡色：超過 4 小時沒回報</span><span><i style="--c:var(--stale);border-style:dashed"></i>3 天以上沒回報（寫幾天）</span><span><i style="--c:#2b7bd9;border-style:dashed"></i>連線：有開機連網，只是電量沒更新</span><span><i style="--c:#9b3fb5"></i>AC2：管理描述檔過期，請返廠重置 AC2</span>
+          <span>淡色：超過 4 小時沒回報</span><span><i style="--c:var(--stale);border-style:dashed"></i>離線：3 天以上沒回報（寫幾天）</span><span>🔋 電池框裡的數字＝電量</span><span><i style="--c:#2b7bd9;border-style:dashed"></i>連線：有開機連網，只是電量沒更新</span><span><i style="--c:#9b3fb5"></i>AC2：管理描述檔過期，請返廠重置 AC2</span>
         </div>
       </div>
 
@@ -379,7 +383,7 @@
         }).join('');
         const grid = list.map((d) => {
           const s = status(d, th);
-          const v = s.key === 'ac2' ? 'AC2' : s.key === 'conn' ? '連線' : s.key === 'gone' ? `${Math.floor(hrs(d.reportedAt) / 24) || '?'}天` : `${d.battery ?? '?'}`;
+          const v = s.key === 'ac2' ? 'AC2' : s.key === 'conn' ? '連線' : s.key === 'gone' ? `離線${Math.floor(hrs(d.reportedAt) / 24) || '?'}天` : `${d.battery ?? '?'}%`;
           const mark = todo.includes(d) || gone.includes(d);
           return `<div class="g ${mark ? 'mk' : ''} ${s.key}"><span>${esc(slotText(d))}</span><b>${v}</b></div>`;
         }).join('');
