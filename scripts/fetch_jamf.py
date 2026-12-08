@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def load_config(path=None):
     """讀 config.json（學校名稱、分車、門檻），並設定下面會用到的全域值。"""
-    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, CARTS, OTHER
+    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, CARTS, NAMED, OTHER
     CFG = json.load(open(path or os.path.join(ROOT, "config.json"), encoding="utf-8"))
     th = CFG.get("thresholds", {})
     LOW = th.get("low", 50)                  # 低於這個百分比 → 需要追蹤
@@ -47,6 +47,9 @@ def load_config(path=None):
     NIGHT_END = hm(CFG.get("night", {}).get("end", "07:30"))
     # 依 Jamf 使用者名稱（或裝置名稱）裡的代號分車
     CARTS = [(c["prefix"].upper(), c["label"], c.get("kind", "student")) for c in CFG.get("carts", [])]
+    # 後埔：config 裡寫了 names 的車，名稱完全相同的平板優先分到這一車（例：ZT19～ZT22 屬特教組，不進 Z 車）
+    NAMED = {n.strip().upper(): (c["prefix"].upper(), c["label"], c.get("kind", "student"))
+             for c in CFG.get("carts", []) for n in c.get("names", [])}
     OTHER = CFG.get("otherLabel", "其他")
     return CFG
 
@@ -142,6 +145,10 @@ def classify(username: str, name: str):
     for key in (name, username):
         key = (key or "").upper()
         key = key.strip()
+        if key in NAMED:
+            prefix, label, kind = NAMED[key]
+            m = re.search(r"(\d+)$", key)
+            return prefix, label, kind, (int(m.group(1)) if m else None)
         for prefix, label, kind in CARTS:
             # 後埔：A01、Teacher 06、教務處01 這種「代號＋數字」的名稱，數字就是格號
             m = re.match(rf"^{re.escape(prefix)}[-_ ]?(\d+)$", key)
