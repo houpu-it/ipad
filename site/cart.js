@@ -349,7 +349,7 @@
           .card p.scan .ic{margin-right:0.25em}
           ${list.length === 1 ? '.sheet{grid-template-columns:1fr}.card img{width:90mm;height:90mm}.card h1{font-size:44pt}.card p.scan{font-size:22pt}' : ''}
         </style></head><body><div class="sheet">
-        ${cards.map(({ l, src }) => `<div class="card"><h1>${esc(l)}</h1><img src="${src}" alt=""><p class="scan"><span class="l1">手機掃一下，查看</span><br><span class="l2"><span class="ic">📊</span>平板使用率</span><br><span class="l3"><span class="ic">🔋</span>每台 iPad 的電量</span></p><p>後埔國小 資訊組</p></div>`).join('')}
+        ${cards.map(({ l, src }) => `<div class="card"><h1>${esc(l)}</h1><img src="${src}" alt=""><p class="scan"><span class="l1">手機掃一下，查看</span><br><span class="l2"><span class="ic">📊</span>本車使用率</span><br><span class="l3"><span class="ic">🔋</span>每台 iPad 的電量</span></p><p>後埔國小 資訊組</p></div>`).join('')}
         </div><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
       w.document.close();
     } catch (e) {
