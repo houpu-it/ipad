@@ -1,6 +1,7 @@
 /* 後埔國小：首頁改成「充電車清單」
- * 每台車一列：代號方塊、車名、平均電量、要處理台數，點進去開單車頁（#cart=…）。
- * 原本的總覽、今日巡檢、格子圖、很久沒回報等，收進「⚠️ 全校要處理」那一列，點開才看到。
+ * 每台車一列：代號方塊、車名、平均電量、要處理台數，點一下在原地展開每格電量，再按「看完整車頁」開單車頁（#cart=…）。
+ * 使用率分頁的每車格子也改成同樣的清單，點一下展開。
+ * 原本的總覽、今日巡檢、格子圖、很久沒回報等，收進「全校要處理」那一列，點開才看到。
  * 只讀 data.json，不改原本的程式。
  */
 (() => {
@@ -30,6 +31,11 @@
   .h-warn{background:var(--crit);color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:1px 8px;white-space:nowrap}
   .h-chev{color:var(--muted);font-size:22px;line-height:1;flex:none}
   .h-alert .h-name{font-weight:800}
+  .b-item + .b-item > .h-row::before{content:"";position:absolute;top:0;left:70px;right:0;border-top:1px solid var(--line)}
+  .b-detail{padding:0 16px 14px 70px}
+  .b-sum{margin:0 0 10px;font-size:var(--fs-sm)}
+  .b-go{display:block;width:100%;margin-top:12px;border:1px solid var(--brand);background:none;color:var(--brand);border-radius:12px;padding:10px 12px;font:inherit;font-size:var(--fs-sm);font-weight:700;cursor:pointer;min-height:44px}
+  @media (max-width:480px){.b-detail{padding:0 12px 12px}}
   body.home-compact main > #tiles,
   body.home-compact main > #todo,
   body.home-compact main > section:has(#carts),
@@ -57,6 +63,7 @@
   applyOpen();
 
   let data = null;
+  const openB = new Set(); // 電量頁展開中的車
 
   function stat(label) {
     const th = data.thresholds || { low: 50, critical: 20, staleHours: 72 };
@@ -75,12 +82,42 @@
     if (s.avg == null) c = 'var(--stale)';
     else if (s.avg < s.th.low) c = 'var(--crit)';
     const sub = `${s.list.length} 台${s.gone.length ? `・${s.gone.length} 台沒回報` : ''}`;
-    return `<button type="button" class="h-row${s.avg != null && s.avg < s.th.low ? ' h-alert' : ''}" data-cart="${esc(label)}">
+    const isOpen = openB.has(label);
+    return `<div class="b-item"><button type="button" class="h-row${s.avg != null && s.avg < s.th.low ? ' h-alert' : ''}" data-cart="${esc(label)}" aria-expanded="${isOpen}">
       <span class="h-badge" style="background:${c}">${esc(badgeChar(label))}</span>
       <span class="h-name">${esc(shortName(label))}<small>${sub}</small></span>
       ${need ? `<span class="h-warn" title="要處理 ${s.todo.length} 台、沒回報 ${s.gone.length} 台">${need}</span>` : ''}
       <span class="h-pct" style="color:${c}">${s.avg == null ? '—' : `${s.avg}%`}</span>
-      <span class="h-chev" aria-hidden="true">›</span></button>`;
+      <span class="h-chev" aria-hidden="true">${isOpen ? '⌃' : '›'}</span></button>
+      ${isOpen ? detail(label, s) : ''}</div>`;
+  }
+
+  // 展開後：每格電量（跟單車頁同樣的格子），下面一顆按鈕到完整車頁
+  const AC2C = '#9b3fb5'; const CONNC = '#2b7bd9';
+  const pad = (n) => String(n).padStart(2, '0');
+  const slotText = (d) => (d.kind === 'other' || d.slot == null ? d.name : pad(d.slot));
+  function detail(label, s) {
+    const th = s.th;
+    const list = [...s.list].sort((a, b) => (a.slot ?? 999) - (b.slot ?? 999) || a.name.localeCompare(b.name));
+    const ok = s.list.length - s.todo.length - s.gone.length;
+    const cell = (d) => {
+      if (isAC2(d)) return `<div class="c-slot ac2" style="--c:${AC2C}" title="${esc(d.name)}・管理描述檔過期"><span class="n">${esc(slotText(d))}</span><span class="v">AC2</span></div>`;
+      const h = hrs(d.reportedAt);
+      if (h > th.staleHours) {
+        if (hrs(d.contactAt) <= th.staleHours) return `<div class="c-slot conn" style="--c:${CONNC}" title="${esc(d.name)}・有連線，電量沒更新"><span class="n">${esc(slotText(d))}</span><span class="v">連線</span></div>`;
+        return `<div class="c-slot gone" style="--c:var(--stale)" title="${esc(d.name)}"><span class="n">${esc(slotText(d))}</span><span class="v"><small>離線</small>${Number.isFinite(h) ? `${Math.floor(h / 24)}天` : '?'}</span></div>`;
+      }
+      let c = 'var(--ok)';
+      if (d.battery != null && d.battery < th.low) c = 'var(--low)';
+      if (d.battery != null && d.battery < th.critical) c = 'var(--crit)';
+      if ((d.flags || []).includes('night')) c = 'var(--night)';
+      return `<div class="c-slot${h > 4 ? ' old' : ''}" style="--c:${c}" title="${esc(d.name)}"><span class="n">${esc(slotText(d))}</span><span class="bt" style="--p:${Math.max(0, Math.min(100, d.battery ?? 0))}%"><b>${d.battery ?? '?'}%</b></span><span class="nub"></span></div>`;
+    };
+    return `<div class="b-detail">
+      <p class="b-sum"><b style="color:var(--crit)">要處理 ${s.todo.length}</b>・<b style="color:var(--muted)">沒回報 ${s.gone.length}</b>・<b style="color:var(--ok)">正常 ${ok}</b></p>
+      <div class="c-grid">${list.map(cell).join('')}</div>
+      <button type="button" class="b-go" data-go="${esc(label)}">看完整車頁（要處理清單・巡車單・QR 碼）›</button>
+    </div>`;
   }
 
   function render() {
@@ -106,7 +143,14 @@
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.cart) { location.hash = '#cart=' + encodeURIComponent(b.dataset.cart); return; }
+    if (b.dataset.go) { location.hash = '#cart=' + encodeURIComponent(b.dataset.go); return; }
+    if (b.dataset.cart) {
+      const l = b.dataset.cart;
+      if (openB.has(l)) openB.delete(l); else openB.add(l);
+      const item = b.closest('.b-item');
+      if (item && data) item.outerHTML = row(l);
+      return;
+    }
     if (b.dataset.act === 'detail') {
       open = !open;
       try { localStorage.setItem(KEY, open ? '1' : '0'); } catch (err) { /* 沒關係 */ }
