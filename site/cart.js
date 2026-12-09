@@ -29,7 +29,9 @@
     const dow = (t.getUTCDay() + 6) % 7;
     return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - dow) - TZ_MS);
   };
-  const cartUrl = (label) => `${location.origin}${location.pathname}#cart=${encodeURIComponent(label)}`;
+  /* 專車模式：QR 碼網址帶 ?solo=1，掃進來只看得到這台車（隱藏車子選單、全校使用率連結；不是安全限制，只是畫面精簡） */
+  const SOLO = /[?&]solo=1(&|$)/.test(location.search);
+  const cartUrl = (label) => `${location.origin}${location.pathname}?solo=1#cart=${encodeURIComponent(label)}`;
   const badgeChar = (label) => {
     const m = /^([A-Za-z]{1,2})\s*車/.exec(label);
     return m ? m[1].toUpperCase() : [...label][0];
@@ -73,6 +75,7 @@
   .c-item .pc{font-weight:800;font-size:var(--fs-md)}
   .c-tag{display:inline-block;border-radius:999px;padding:1px 9px;color:#fff;font-size:13px;margin:0 4px 4px 0}
   .c-item p{margin:2px 0;font-size:var(--fs-sm);color:var(--muted)}
+  body.solo .cartnav,body.solo [data-act="usage"]{display:none!important}
   .c-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:7px}
   .c-slot{border:2px solid var(--c);border-radius:10px;padding:4px 2px;text-align:center;background:var(--card);position:relative;overflow:hidden;min-height:58px}
   .c-slot .n{display:block;font-size:13px;color:var(--muted);position:relative}
@@ -255,6 +258,7 @@
 
   function enter(label) {
     document.body.classList.add('cart-mode');
+    if (SOLO) document.body.classList.add('solo');
     [...main.children].forEach((el) => { el.hidden = el !== page; });
     const pb = document.getElementById('printSheetBtn');
     if (pb) pb.hidden = true;
