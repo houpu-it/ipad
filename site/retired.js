@@ -3,7 +3,6 @@
  * 這支程式不改原本的畫面程式，只在畫好的格子／卡片上加一個「除帳」小標籤：
  *   - 首頁的充電車格子、待檢查卡片、很久沒回報清單（有 data-id 的按鈕）
  *   - 單車頁的電量格子（用 title 開頭的裝置名稱對）
- *   - 點開的平板詳情視窗
  */
 (function () {
   let ids = new Set(), names = new Set(), lastId = null, queued = false;
@@ -30,11 +29,6 @@
       const n = (el.getAttribute('title') || '').split('・')[0];
       if (names.has(n)) badge(el);
     });
-    const db = document.getElementById('detailBody');
-    if (db && lastId && ids.has(String(lastId)) && !db.querySelector('.rt-note')) {
-      const tags = db.querySelector('.tags');
-      if (tags) tags.insertAdjacentHTML('afterbegin', '<span class="tag rt-note" title="' + TIP + '">♻️ 除帳留用</span>');
-    }
   }
   function later() { if (!queued) { queued = true; setTimeout(mark, 60); } }
 
