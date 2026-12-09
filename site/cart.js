@@ -519,6 +519,8 @@
     if (label) renderCart(label);
   }
 
+  // 給首頁清單（home.js）用：展開區直接複製清單、印巡車單、看 QR 碼
+  window.hpesCart = { copyTodo, printSheets, showQR };
   window.addEventListener('hashchange', route);
   document.getElementById('reload')?.addEventListener('click', () => setTimeout(load, 300));
   setInterval(load, 5 * 60 * 1000);
