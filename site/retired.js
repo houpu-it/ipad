@@ -10,8 +10,8 @@
   const TIP = 'Jamf 部門：除帳留用（財產已除帳，平板照常使用）';
 
   const css = document.createElement('style');
-  css.textContent = '.rt-badge{position:absolute;top:2px;right:2px;z-index:2;background:#8d6e63;color:#fff;' +
-    'font-size:10px;font-weight:700;line-height:1;padding:2px 4px;border-radius:6px;pointer-events:none}' +
+  css.textContent = '.rt-badge{position:absolute;top:1px;right:2px;z-index:2;background:transparent;' +
+    'font-size:13px;line-height:1;padding:0;pointer-events:none}' +
     '[data-rt]{position:relative}' +
     '.rt-note{background:#8d6e63!important;color:#fff!important}';
   document.head.appendChild(css);
@@ -19,7 +19,7 @@
   function badge(el) {
     if (el.querySelector(':scope > .rt-badge')) return;
     el.dataset.rt = '1';
-    el.insertAdjacentHTML('beforeend', '<span class="rt-badge" title="' + TIP + '">除帳</span>');
+    el.insertAdjacentHTML('beforeend', '<span class="rt-badge" title="' + TIP + '">♻️</span>');
   }
 
   function mark() {
@@ -33,7 +33,7 @@
     const db = document.getElementById('detailBody');
     if (db && lastId && ids.has(String(lastId)) && !db.querySelector('.rt-note')) {
       const tags = db.querySelector('.tags');
-      if (tags) tags.insertAdjacentHTML('afterbegin', '<span class="tag rt-note" title="' + TIP + '">除帳留用</span>');
+      if (tags) tags.insertAdjacentHTML('afterbegin', '<span class="tag rt-note" title="' + TIP + '">♻️ 除帳留用</span>');
     }
   }
   function later() { if (!queued) { queued = true; requestAnimationFrame(mark); } }
