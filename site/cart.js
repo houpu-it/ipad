@@ -342,10 +342,10 @@
           .card p{margin:2mm 0 0;font-size:11pt;color:#5d6a70}
           .card p.scan{display:inline-block;text-align:left;font-size:16pt;font-weight:800;line-height:1.45}
           .card p.scan .l1{color:#111}.card p.scan .l2{color:#c62828;font-size:13pt}.card p.scan .l3{color:#2e7d32;font-size:13pt}
-          .card p.scan .ic{vertical-align:-0.15em;margin-right:0.3em}
+          .card p.scan .ic{margin-right:0.25em}
           ${list.length === 1 ? '.sheet{grid-template-columns:1fr}.card img{width:90mm;height:90mm}.card h1{font-size:44pt}.card p.scan{font-size:22pt}' : ''}
         </style></head><body><div class="sheet">
-        ${cards.map(({ l, src }) => `<div class="card"><h1>${esc(l)}</h1><img src="${src}" alt=""><p class="scan"><span class="l1">手機掃一下，查看</span><br><span class="l2"><svg class="ic" viewBox="0 0 24 24" width="1.1em" height="1.1em" aria-hidden="true"><rect x="3" y="12" width="4" height="9" rx="1" fill="currentColor"/><rect x="10" y="7" width="4" height="14" rx="1" fill="currentColor"/><rect x="17" y="3" width="4" height="18" rx="1" fill="currentColor"/></svg>平板使用率</span><br><span class="l3"><svg class="ic" viewBox="0 0 28 16" width="1.6em" height="0.95em" aria-hidden="true"><rect x="1" y="1" width="22" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="23.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="4" y="4" width="13" height="8" rx="1" fill="currentColor"/></svg>每台 iPad 的電量</span></p><p>後埔國小教務處資訊組</p></div>`).join('')}
+        ${cards.map(({ l, src }) => `<div class="card"><h1>${esc(l)}</h1><img src="${src}" alt=""><p class="scan"><span class="l1">手機掃一下，查看</span><br><span class="l2"><span class="ic">📊</span>平板使用率</span><br><span class="l3"><span class="ic">🔋</span>每台 iPad 的電量</span></p><p>後埔國小教務處資訊組</p></div>`).join('')}
         </div><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
       w.document.close();
     } catch (e) {
