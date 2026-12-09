@@ -200,6 +200,10 @@ def charged_since(hist, since_iso, rise=2):
     return False
 
 
+DEPT_SEEN = {}
+UL_KEYS = set()
+
+
 def build(devs, prev, now, depts=None):
     prev_by_id = {str(d["id"]): d for d in prev.get("devices", [])}
     cutoff = now - dt.timedelta(days=HISTORY_DAYS)
@@ -267,6 +271,10 @@ def build(devs, prev, now, depts=None):
         })
         if dept == RETIRED:
             out[-1]["retired"] = True
+        # 診斷用：記下平板上出現過哪些部門名稱、userAndLocation 有哪些欄位（只記名稱，不記使用者）
+        UL_KEYS.update(ul.keys())
+        if dept:
+            DEPT_SEEN[dept] = DEPT_SEEN.get(dept, 0) + 1
     return out
 
 
@@ -422,6 +430,8 @@ def main():
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     log("完成：", json.dumps(data["summary"], ensure_ascii=False))
+    log("部門清單：", len(depts), "個；平板上的部門：", json.dumps(DEPT_SEEN, ensure_ascii=False), "；除帳留用", sum(1 for d in devices if d.get("retired")), "台")
+    log("userAndLocation 欄位：", sorted(UL_KEYS))
 
 
 if __name__ == "__main__":
