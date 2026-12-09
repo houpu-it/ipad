@@ -29,11 +29,13 @@ button{border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:600}
 #pre{flex:none;width:118px;color:#bbb}
 #note{position:fixed;left:12px;right:12px;top:12px;z-index:9;display:none;border-radius:12px;padding:14px 16px;font-size:18px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.5)}
 #ask{display:none;background:#fff;color:#1f2a2e;border-radius:12px;padding:12px;margin-top:8px;font-size:16px}
+#pendBox{display:none;background:#4a3000;color:#ffe0a3;border-radius:12px;padding:10px 14px;margin-top:8px;font-size:15px;line-height:1.6}
 #list{margin-top:12px;font-size:15px;line-height:1.5}
 #list .it{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #2a2a2a}
 #list .it b{min-width:64px;display:inline-block}
 #list .it .x{background:none;color:#f88;padding:0 6px;font-size:15px}
 #list .sent{color:#8c8}
+#list .pend{color:#ffb74d}
 .muted{color:#999;font-size:14px}
 hr{border:0;border-top:1px solid #333;margin:14px 0}
 </style>
@@ -61,17 +63,20 @@ hr{border:0;border-top:1px solid #333;margin:14px 0}
 <div class="row">
   <button class="ok" id="send">📤 送出這車到財產總表</button>
 </div>
+<div id="pendBox"></div>
 <div id="list"></div>
 <hr>
 <div class="row">
   <button class="ghost" id="copy">📋 複製全部（貼到試算表）</button>
   <button class="bad" id="clear">清除全部</button>
 </div>
-<p class="muted">配對結果先存在這支手機裡，關掉網頁也不會不見。每掃完一車按「送出這車」，最後到試算表選單「資訊財產 → 套用平板配對」。<br>這一頁不存任何財產資料，平板名單來自平板管理（Jamf）。</p>
+<p class="muted">配對結果先存在這支手機裡，關掉網頁也不會不見。掃好幾台就能先按「送出這車」，不用整車配完；送出後財產總表回覆「已收到」才會打勾「已送」。最後到試算表選單「資訊財產 → 套用平板配對」。<br>送出前請確認這支手機的瀏覽器能打開資訊財產管理 App（登入的是管理 App 的 Google 帳號）。<br>這一頁不存任何財產資料，平板名單來自平板管理（Jamf）。</p>
 <script>
 /* 後埔國小：平板配對器（一次性小工具）。
    車與號碼的選單來自平板管理公開的 data.json（只有平板名稱）；
-   掃到的財產編號只存在這支手機的瀏覽器（localStorage），按「送出」才交給資訊財產管理 App。 */
+   掃到的財產編號只存在這支手機的瀏覽器（localStorage），按「送出」才交給資訊財產管理 App。
+   送出流程：送出的配對先標「⏳ 待確認」（pend＝批次代號），App 存好後回傳同一個批次代號
+   （postMessage 給開啟它的這一頁，或用「回到平板配對器」按鈕帶 #ack= 回來），才改成「已送」。 */
 (function(){
   const DATA_URL='data.json';   /* 同一個網站（houpu-it.github.io/ipad）的平板名單 */
   const APP_URL='https://script.google.com/macros/s/AKfycbzzx0WLMOtLbdGP7rL_MzNl84yeeRLephYvKnZKvRgB9WuW2xUWuch_w3ICSgKFUnJS/exec';
@@ -79,11 +84,12 @@ hr{border:0;border-top:1px solid #333;margin:14px 0}
   const $=id=>document.getElementById(id);
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let st={pairs:{},cart:'',hist:[]};
-  try{ const v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&v.pairs) st=Object.assign(st,v); }catch(e){}
+  function load(){ try{ const v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&v.pairs) st=Object.assign({pairs:{},cart:'',hist:[]},v); }catch(e){} }
+  load();
   function save(){ try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(e){} }
   let carts=[], byCart={}, cur='', pause=false, last={}, sc=null, ac=null, noteTimer=null;
 
-  function note(txt,ok){ const n=$('note'); n.textContent=txt; n.style.background=ok?'#2e7d4f':'#ffd54a'; n.style.color=ok?'#fff':'#111'; n.style.display='block'; clearTimeout(noteTimer); noteTimer=setTimeout(()=>{ n.style.display='none'; },1800); }
+  function note(txt,ok){ const n=$('note'); n.textContent=txt; n.style.background=ok?'#2e7d4f':'#ffd54a'; n.style.color=ok?'#fff':'#111'; n.style.display='block'; clearTimeout(noteTimer); noteTimer=setTimeout(()=>{ n.style.display='none'; },2400); }
   function beep(ok){
     try{ if(navigator.vibrate) navigator.vibrate(ok?80:[80,60,80]); }catch(e){}
     try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(); o.frequency.value=ok?880:330; o.connect(ac.destination); o.start(); o.stop(ac.currentTime+0.12); }catch(e){}
@@ -92,8 +98,8 @@ hr{border:0;border-top:1px solid #333;margin:14px 0}
   function idOwner(id){ return Object.keys(st.pairs).find(n=>st.pairs[n].id===id); }
 
   function stat(){
-    const all=Object.keys(st.pairs), unsent=all.filter(n=>!st.pairs[n].sent).length;
-    $('stat').textContent='已配 '+all.length+(unsent?'｜未送 '+unsent:'');
+    const all=Object.keys(st.pairs), unsent=all.filter(n=>!st.pairs[n].sent).length, pend=all.filter(n=>!st.pairs[n].sent&&st.pairs[n].pend).length;
+    $('stat').textContent='已配 '+all.length+(unsent?'｜未送 '+unsent:'')+(pend?'（待確認 '+pend+'）':'');
   }
   function fillSlots(){
     const ns=names();
@@ -113,8 +119,15 @@ hr{border:0;border-top:1px solid #333;margin:14px 0}
     stat();
     const ns=names(); let done=0;
     const rows=ns.map(d=>{ const p=st.pairs[d.name]; if(!p) return ''; done++;
-      return '<div class="it"><span><b>'+esc(d.name)+'</b> '+(p.id?esc(p.id):'⚠️ '+esc(p.note))+'</span><span>'+(p.sent?'<span class="sent">已送</span>':'')+'<button class="x" data-del="'+esc(d.name)+'">✕</button></span></div>'; }).join('');
+      const tag=p.sent?'<span class="sent">已送</span>':(p.pend?'<span class="pend">⏳ 待確認</span>':'');
+      return '<div class="it"><span><b>'+esc(d.name)+'</b> '+(p.id?esc(p.id):'⚠️ '+esc(p.note))+'</span><span>'+tag+'<button class="x" data-del="'+esc(d.name)+'">✕</button></span></div>'; }).join('');
     $('list').innerHTML='<div class="muted">'+esc(st.cart)+'：'+done+' / '+ns.length+' 台</div>'+rows;
+    const pend=Object.keys(st.pairs).filter(n=>!st.pairs[n].sent&&st.pairs[n].pend).length;
+    const box=$('pendBox');
+    if(pend){
+      box.innerHTML='⏳ 有 <b>'+pend+'</b> 筆還沒收到財產總表的確認。<br>如果剛剛開的分頁出現「已收到」，按那頁的「回到平板配對器」就會打勾；如果出現錯誤頁或要你登入，請先讓這支手機登入管理 App 的 Google 帳號，再按一次「送出這車」重送（重送不會重複）。';
+      box.style.display='block';
+    } else { box.style.display='none'; box.innerHTML=''; }
   }
   function assign(id,noteTxt){
     if(!cur){ beep(false); note('這車都配完了，請換一車或選號碼'); return; }
@@ -179,12 +192,40 @@ hr{border:0;border-top:1px solid #333;margin:14px 0}
 
   function b64url(s){ const u=new TextEncoder().encode(s); let b=''; u.forEach(c=>b+=String.fromCharCode(c)); return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
   $('send').onclick=()=>{
+    /* 這車還沒確認收到的（含待確認的）都送；不用整車配完 */
     const list=names().map(d=>d.name).filter(n=>st.pairs[n]&&!st.pairs[n].sent).map(n=>[n,st.pairs[n].id,st.pairs[n].note]);
-    if(!list.length){ note('這車沒有還沒送出的配對'); return; }
-    if(!confirm('把 '+st.cart+' 的 '+list.length+' 筆配對送到財產總表？\n會開一個新分頁，看到「已收到」就成功了。')) return;
-    window.open(APP_URL+'?pairs='+b64url(JSON.stringify(list)),'_blank');
-    list.forEach(p=>{ st.pairs[p[0]].sent=true; }); save(); render();
+    if(!list.length){ note('這車的配對都已經送到了'); return; }
+    if(!confirm('把 '+st.cart+' 的 '+list.length+' 筆配對送到財產總表？\n會開一個新分頁，看到「✅ 已收到」，這邊就會打勾「已送」。')) return;
+    const b=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    list.forEach(p=>{ st.pairs[p[0]].pend=b; }); save(); render();
+    window.open(APP_URL+'?pairs='+b64url(JSON.stringify(list))+'&ack='+b,'_blank');
   };
+
+  /* 收到財產總表的確認：把同一批次的配對改成「已送」 */
+  function ack(b,n){
+    if(!/^[A-Za-z0-9_-]{1,40}$/.test(String(b||''))) return;
+    load();
+    let k=0;
+    Object.keys(st.pairs).forEach(name=>{ const p=st.pairs[name]; if(p.pend===b){ p.sent=true; delete p.pend; k++; } });
+    if(k){ save(); note('✅ 財產總表已收到 '+(n||k)+' 筆，已打勾「已送」',true); }
+    render(); fillSlots();
+  }
+  window.addEventListener('message',e=>{
+    const o=String(e.origin||'');
+    if(!/^https:\/\/[a-z0-9-]+(-script)?\.googleusercontent\.com$/.test(o) && o!=='https://script.google.com') return;
+    const d=e.data||{};
+    if(d.kind==='pairack') ack(d.b,d.n);
+  });
+  function readHash(){
+    const m=location.hash.match(/ack=([A-Za-z0-9_-]{1,40})(?:&n=(\d+))?/);
+    if(!m) return;
+    try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+    ack(m[1],m[2]?+m[2]:0);
+  }
+  window.addEventListener('hashchange',readHash);
+  /* 另一個分頁（按「回到平板配對器」開的）改了資料，這一頁也跟著更新 */
+  window.addEventListener('storage',e=>{ if(e.key===KEY){ load(); render(); fillSlots(); } });
+
   $('copy').onclick=()=>{
     const ns=Object.keys(st.pairs);
     if(!ns.length){ note('還沒有配對'); return; }
@@ -196,7 +237,7 @@ hr{border:0;border-top:1px solid #333;margin:14px 0}
   $('clear').onclick=()=>{
     const n=Object.keys(st.pairs).length, unsent=Object.keys(st.pairs).filter(k=>!st.pairs[k].sent).length;
     if(!n) return;
-    if(!confirm('清除這支手機上全部 '+n+' 筆配對？'+(unsent?'\n其中 '+unsent+' 筆還沒送出！':''))) return;
+    if(!confirm('清除這支手機上全部 '+n+' 筆配對？'+(unsent?'\n其中 '+unsent+' 筆還沒確認送到財產總表！':''))) return;
     st.pairs={}; st.hist=[]; save(); setCur(firstFree()); render();
   };
 
@@ -245,7 +286,8 @@ hr{border:0;border-top:1px solid #333;margin:14px 0}
     if(!st.cart || !byCart[st.cart]) st.cart=carts[0];
     $('cart').value=st.cart;
     setCur(firstFree()||(names()[0]||{}).name); render();
-  }).catch(()=>{ $('cart').innerHTML='<option>讀不到平板名單</option>'; note('讀不到平板管理的名單，請確認網路後重新整理'); });
+    readHash();
+  }).catch(()=>{ $('cart').innerHTML='<option>讀不到平板名單</option>'; note('讀不到平板管理的名單，請確認網路後重新整理'); readHash(); });
   startCam();
 })();
 </script>
