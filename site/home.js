@@ -138,6 +138,74 @@
   };
   if (cartPage) { new MutationObserver(addBack).observe(cartPage, { childList: true }); addBack(); }
 
+  // ---- 使用率分頁：每車也改成清單，點一下才展開格子 ----
+  const usage = document.getElementById('usage');
+  const openU = new Set();
+  const listifyUsage = () => {
+    const wrap = usage?.querySelector('.u-carts');
+    if (!wrap || wrap.dataset.listed) return;
+    const cards = [...wrap.querySelectorAll('.u-cart')];
+    if (!cards.length) return;
+    wrap.dataset.listed = '1';
+    const item = (card) => {
+      const label = card.querySelector('h3 span')?.textContent || '';
+      const pctEl = card.querySelector('h3 small b');
+      const good = pctEl?.classList.contains('u-good');
+      const pct = pctEl?.textContent || '';
+      const total = card.querySelectorAll('.u-slot').length;
+      const miss = card.querySelectorAll('.u-slot.miss, .u-slot.ac2').length;
+      const grid = card.querySelector('.u-grid');
+      const c = good ? 'var(--ok)' : 'var(--crit)';
+      const el = document.createElement('div');
+      el.className = 'u-item';
+      el.innerHTML = `<button type="button" class="h-row${good ? '' : ' h-alert'}" data-ucart="${esc(label)}" aria-expanded="${openU.has(label)}">
+        <span class="h-badge" style="background:${c}">${esc(badgeChar(label))}</span>
+        <span class="h-name">${esc(shortName(label))}<small>${total - miss}/${total} 台有連上</small></span>
+        ${miss ? `<span class="h-warn" title="還沒連上 ${miss} 台">未 ${miss}</span>` : ''}
+        <span class="h-pct" style="color:${c}">${esc(pct)}</span>
+        <span class="h-chev" aria-hidden="true">${openU.has(label) ? '⌃' : '›'}</span></button>`;
+      if (grid) { grid.classList.add('u-open'); grid.hidden = !openU.has(label); el.appendChild(grid); }
+      return { label, el };
+    };
+    const items = cards.map(item);
+    const carts = items.filter((x) => isCart(x.label)).sort((a, b) => a.label.localeCompare(b.label, 'en'));
+    const others = items.filter((x) => !isCart(x.label));
+    const group = (title, list) => {
+      if (!list.length) return [];
+      const h = document.createElement('h2'); h.className = 'h-sec'; h.textContent = title;
+      const g = document.createElement('div'); g.className = 'h-group';
+      list.forEach((x) => g.appendChild(x.el));
+      return [h, g];
+    };
+    wrap.replaceChildren(...group('充電車', carts), ...group('其他群組', others));
+    wrap.classList.add('u-listed');
+  };
+  if (usage) {
+    const us = document.createElement('style');
+    us.textContent = `
+    .u-carts.u-listed{display:block}
+    .u-carts.u-listed .h-sec:first-child{margin-top:4px}
+    .u-item + .u-item > .h-row::before{content:"";position:absolute;top:0;left:70px;right:0;border-top:1px solid var(--line)}
+    .u-grid.u-open[hidden]{display:none}
+    .u-grid.u-open{padding:0 16px 14px 70px}
+    @media (max-width:480px){.u-grid.u-open{padding:0 12px 12px}}
+    `;
+    document.head.appendChild(us);
+    new MutationObserver(listifyUsage).observe(usage, { childList: true });
+    listifyUsage();
+    usage.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ucart]');
+      if (!b) return;
+      const label = b.dataset.ucart;
+      const grid = b.parentElement.querySelector('.u-grid');
+      const show = !openU.has(label);
+      if (show) openU.add(label); else openU.delete(label);
+      if (grid) grid.hidden = !show;
+      b.setAttribute('aria-expanded', String(show));
+      b.querySelector('.h-chev').textContent = show ? '⌃' : '›';
+    });
+  }
+
   document.getElementById('reload')?.addEventListener('click', () => setTimeout(load, 300));
   setInterval(load, 5 * 60 * 1000);
   load();
