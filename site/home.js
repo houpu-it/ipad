@@ -200,6 +200,9 @@
   const usage = document.getElementById('usage');
   const openU = new Set();
   const listifyUsage = () => {
+    // 「只看有未的車」拿掉了：若以前勾過，先取消勾選讓清單顯示全部
+    const ob = usage?.querySelector('#uOnlyBad');
+    if (ob && ob.checked) { ob.checked = false; ob.dispatchEvent(new Event('change', { bubbles: true })); return; }
     const wrap = usage?.querySelector('.u-carts');
     if (!wrap || wrap.dataset.listed) return;
     const cards = [...wrap.querySelectorAll('.u-cart')];
@@ -241,6 +244,7 @@
   if (usage) {
     const us = document.createElement('style');
     us.textContent = `
+    .u-filter label.chk:has(#uOnlyBad){display:none}
     .u-carts.u-listed{display:block}
     .u-carts.u-listed .h-sec:first-child{margin-top:4px}
     .u-item + .u-item > .h-row::before{content:"";position:absolute;top:0;left:70px;right:0;border-top:1px solid var(--line)}
