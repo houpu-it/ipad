@@ -36,6 +36,7 @@ button{border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:600}
 #list .it .x{background:none;color:#f88;padding:0 6px;font-size:15px}
 #list .sent{color:#8c8}
 #list .pend{color:#ffb74d}
+#list .ret{background:#8d6e63;color:#fff;font-size:12px;border-radius:6px;padding:1px 5px;margin-left:4px}
 .muted{color:#999;font-size:14px}
 hr{border:0;border-top:1px solid #333;margin:14px 0}
 </style>
@@ -103,11 +104,12 @@ hr{border:0;border-top:1px solid #333;margin:14px 0}
   }
   function fillSlots(){
     const ns=names();
-    $('slot').innerHTML=ns.map(d=>'<option value="'+esc(d.name)+'">'+(st.pairs[d.name]?'✓ ':'')+esc(d.name)+'</option>').join('');
+    $('slot').innerHTML=ns.map(d=>'<option value="'+esc(d.name)+'">'+(st.pairs[d.name]?'✓ ':'')+esc(d.name)+(d.retired?'（除帳）':'')+'</option>').join('');
     if(cur && ns.some(d=>d.name===cur)) $('slot').value=cur;
   }
+  function isRetired(name){ return names().some(d=>d.name===name&&d.retired); }
   function setCur(name){ cur=name||''; $('cur').textContent=cur||'—'; const p=st.pairs[cur];
-    $('curInfo').textContent = p ? (p.id ? '已配：'+p.id : '已跳過（'+p.note+'）') : '掃財產標籤，就配給這台';
+    $('curInfo').textContent = p ? (p.id ? '已配：'+p.id : '已跳過（'+p.note+'）') : (isRetired(cur) ? '除帳留用：財產已除帳，通常不用配（要配也可以）' : '掃財產標籤，就配給這台');
     fillSlots(); }
   function nextFree(from){
     const ns=names(), i=ns.findIndex(d=>d.name===from);
@@ -120,7 +122,7 @@ hr{border:0;border-top:1px solid #333;margin:14px 0}
     const ns=names(); let done=0;
     const rows=ns.map(d=>{ const p=st.pairs[d.name]; if(!p) return ''; done++;
       const tag=p.sent?'<span class="sent">已送</span>':(p.pend?'<span class="pend">⏳ 待確認</span>':'');
-      return '<div class="it"><span><b>'+esc(d.name)+'</b> '+(p.id?esc(p.id):'⚠️ '+esc(p.note))+'</span><span>'+tag+'<button class="x" data-del="'+esc(d.name)+'">✕</button></span></div>'; }).join('');
+      return '<div class="it"><span><b>'+esc(d.name)+'</b>'+(d.retired?'<span class="ret">除帳</span>':'')+' '+(p.id?esc(p.id):'⚠️ '+esc(p.note))+'</span><span>'+tag+'<button class="x" data-del="'+esc(d.name)+'">✕</button></span></div>'; }).join('');
     $('list').innerHTML='<div class="muted">'+esc(st.cart)+'：'+done+' / '+ns.length+' 台</div>'+rows;
     const pend=Object.keys(st.pairs).filter(n=>!st.pairs[n].sent&&st.pairs[n].pend).length;
     const box=$('pendBox');
