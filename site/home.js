@@ -1,0 +1,134 @@
+/* 後埔國小：首頁改成「充電車清單」
+ * 每台車一列：代號方塊、車名、平均電量、要處理台數，點進去開單車頁（#cart=…）。
+ * 原本的總覽、今日巡檢、格子圖、很久沒回報等，收進「⚠️ 全校要處理」那一列，點開才看到。
+ * 只讀 data.json，不改原本的程式。
+ */
+(() => {
+  'use strict';
+  const KEY = 'hpes-home-detail';
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hrs = (iso) => (iso ? (Date.now() - new Date(iso).getTime()) / 3600e3 : Infinity);
+  const isAC2 = (d) => !!d.mdmExpiresAt && new Date(d.mdmExpiresAt).getTime() < Date.now();
+  const ac2Soon = (d) => !!d.mdmExpiresAt && !isAC2(d) && new Date(d.mdmExpiresAt).getTime() - Date.now() < 30 * 864e5;
+  const FLAGS = ['critical', 'persist', 'night', 'low'];
+  const isCart = (l) => /^[A-Za-z]{1,2}\s*車/.test(l);
+  const badgeChar = (l) => { const m = /^([A-Za-z]{1,2})\s*車/.exec(l); return m ? m[1].toUpperCase() : [...l][0]; };
+  const shortName = (l) => l.replace(/（.*?）/, '');
+
+  const style = document.createElement('style');
+  style.textContent = `
+  #homeList{padding:0;background:none;border:0;box-shadow:none}
+  .h-sec{margin:18px 0 8px;font-size:var(--fs-lg);font-weight:800;padding-left:6px}
+  .h-group{background:var(--card);border-radius:18px;overflow:hidden;border:1px solid var(--line)}
+  .h-row{display:flex;align-items:center;gap:14px;width:100%;padding:12px 16px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;position:relative;min-height:62px}
+  .h-row + .h-row::before{content:"";position:absolute;top:0;left:70px;right:0;border-top:1px solid var(--line)}
+  .h-row:hover,.h-row:focus-visible{background:var(--bg)}
+  .h-badge{width:40px;height:40px;border-radius:10px;color:#fff;display:grid;place-items:center;font-weight:800;font-size:19px;flex:none}
+  .h-name{flex:1;font-size:var(--fs-md);font-weight:600;min-width:0}
+  .h-name small{display:block;color:var(--muted);font-weight:400;font-size:13px}
+  .h-pct{font-size:var(--fs-md);font-weight:800;font-variant-numeric:tabular-nums}
+  .h-warn{background:var(--crit);color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:1px 8px;white-space:nowrap}
+  .h-chev{color:var(--muted);font-size:22px;line-height:1;flex:none}
+  .h-alert .h-name{font-weight:800}
+  body.home-compact main > #tiles,
+  body.home-compact main > #todo,
+  body.home-compact main > section:has(#carts),
+  body.home-compact main > section:has(#staleList),
+  body.home-compact main > .ac2-home,
+  body.home-compact main > .how{display:none!important}
+  body.cart-mode #homeList{display:none!important}
+  `;
+  document.head.appendChild(style);
+
+  const main = document.querySelector('main');
+  const box = document.createElement('section');
+  box.id = 'homeList';
+  box.className = 'panel';
+  // 放在電量／使用率分頁的下面、原本內容的上面
+  const anchor = document.getElementById('tiles');
+  if (anchor) anchor.before(box); else main.prepend(box);
+  // 已經在使用率或單車頁時先藏起來（之後切換由原本程式處理）
+  const up = document.getElementById('usage');
+  box.hidden = document.body.classList.contains('cart-mode') || !!(up && !up.hidden);
+
+  let open = false;
+  try { open = localStorage.getItem(KEY) === '1'; } catch (e) { /* 沒關係 */ }
+  const applyOpen = () => document.body.classList.toggle('home-compact', !open);
+  applyOpen();
+
+  let data = null;
+
+  function stat(label) {
+    const th = data.thresholds || { low: 50, critical: 20, staleHours: 72 };
+    const list = (data.devices || []).filter((d) => d.cartLabel === label);
+    const gone = list.filter((d) => isAC2(d) || hrs(d.reportedAt) > th.staleHours);
+    const todo = list.filter((d) => !gone.includes(d) && ((d.flags || []).some((f) => FLAGS.includes(f)) || ac2Soon(d)));
+    const live = list.filter((d) => !gone.includes(d) && d.battery != null);
+    const avg = live.length ? Math.round(live.reduce((a, d) => a + d.battery, 0) / live.length) : null;
+    return { th, list, gone, todo, avg };
+  }
+
+  function row(label) {
+    const s = stat(label);
+    const need = s.todo.length + s.gone.length;
+    let c = 'var(--ok)';
+    if (s.avg == null) c = 'var(--stale)';
+    else if (s.avg < s.th.low) c = 'var(--crit)';
+    const sub = `${s.list.length} 台${s.gone.length ? `・${s.gone.length} 台沒回報` : ''}`;
+    return `<button type="button" class="h-row${s.avg != null && s.avg < s.th.low ? ' h-alert' : ''}" data-cart="${esc(label)}">
+      <span class="h-badge" style="background:${c}">${esc(badgeChar(label))}</span>
+      <span class="h-name">${esc(shortName(label))}<small>${sub}</small></span>
+      ${need ? `<span class="h-warn" title="要處理 ${s.todo.length} 台、沒回報 ${s.gone.length} 台">${need}</span>` : ''}
+      <span class="h-pct" style="color:${c}">${s.avg == null ? '—' : `${s.avg}%`}</span>
+      <span class="h-chev" aria-hidden="true">›</span></button>`;
+  }
+
+  function render() {
+    const seen = new Set();
+    const labels = [];
+    for (const l of [...(data.carts || []), ...(data.devices || []).map((d) => d.cartLabel)]) if (!seen.has(l)) { seen.add(l); labels.push(l); }
+    const carts = labels.filter(isCart).sort((a, b) => a.localeCompare(b, 'en'));
+    const others = labels.filter((l) => !isCart(l));
+    let todoAll = 0; let goneAll = 0;
+    labels.forEach((l) => { const s = stat(l); todoAll += s.todo.length; goneAll += s.gone.length; });
+    box.innerHTML = `
+      <div class="h-group" style="margin-top:6px">
+        <button type="button" class="h-row" data-act="detail" aria-expanded="${open}">
+          <span class="h-badge" style="background:${todoAll + goneAll ? 'var(--crit)' : 'var(--ok)'}">${todoAll + goneAll ? '!' : '✓'}</span>
+          <span class="h-name">全校要處理 ${todoAll + goneAll} 台<small>電量有狀況 ${todoAll} 台・3 天以上沒回報 ${goneAll} 台</small></span>
+          <span class="h-chev" aria-hidden="true">${open ? '⌃' : '⌄'}</span></button>
+      </div>
+      <h2 class="h-sec">充電車</h2>
+      <div class="h-group">${carts.map(row).join('')}</div>
+      ${others.length ? `<h2 class="h-sec">其他群組</h2><div class="h-group">${others.map(row).join('')}</div>` : ''}`;
+  }
+
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.cart) { location.hash = '#cart=' + encodeURIComponent(b.dataset.cart); return; }
+    if (b.dataset.act === 'detail') {
+      open = !open;
+      try { localStorage.setItem(KEY, open ? '1' : '0'); } catch (err) { /* 沒關係 */ }
+      applyOpen();
+      if (data) render();
+      if (open) document.getElementById('tiles')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
+  async function load() {
+    try {
+      const r = await fetch(`data.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      data = await r.json();
+    } catch (e) {
+      if (!data) box.innerHTML = '<p class="hint">讀不到資料，請稍後重新整理。</p>';
+      return;
+    }
+    render();
+  }
+
+  document.getElementById('reload')?.addEventListener('click', () => setTimeout(load, 300));
+  setInterval(load, 5 * 60 * 1000);
+  load();
+})();
