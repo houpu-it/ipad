@@ -341,7 +341,7 @@
           .card img{width:48mm;height:48mm}
           .card p{margin:2mm 0 0;font-size:11pt;color:#5d6a70}
           .card p.scan{display:inline-block;text-align:left;font-size:16pt;font-weight:800;line-height:1.45}
-          .card p.scan .l1{color:#111}.card p.scan .l2{color:#c62828;font-size:13pt}.card p.scan .l3{color:#2e7d32;font-size:13pt}
+          .card p.scan .l1{color:#111}.card p.scan .l2{color:#c62828;font-size:.8em}.card p.scan .l3{color:#2e7d32;font-size:.8em}.card p.scan>span{display:block;line-height:1.4}.card p.scan br{display:none}
           .card p.scan .ic{margin-right:0.25em}
           ${list.length === 1 ? '.sheet{grid-template-columns:1fr}.card img{width:90mm;height:90mm}.card h1{font-size:44pt}.card p.scan{font-size:22pt}' : ''}
         </style></head><body><div class="sheet">
