@@ -1,5 +1,6 @@
 /* 後埔國小：首頁改成「充電車清單」
- * 每台車一列：代號方塊、車名、平均電量、要處理台數，點一下在原地展開每格電量，再按「看完整車頁」開單車頁（#cart=…）。
+ * 每台車一列：代號方塊、車名、平均電量、要處理台數，點一下在原地展開每格電量和功能鍵（複製清單、巡車單、QR 碼，呼叫 cart.js 的 window.hpesCart）。
+ * 單車頁（#cart=…）保留給掃 QR 碼的保管老師。
  * 使用率分頁的每車格子也改成同樣的清單，點一下展開。
  * 原本的總覽、今日巡檢、格子圖、很久沒回報等，收進「全校要處理」那一列，點開才看到。
  * 只讀 data.json，不改原本的程式。
@@ -34,7 +35,9 @@
   .b-item + .b-item > .h-row::before{content:"";position:absolute;top:0;left:70px;right:0;border-top:1px solid var(--line)}
   .b-detail{padding:0 16px 14px 70px}
   .b-sum{margin:0 0 10px;font-size:var(--fs-sm)}
-  .b-go{display:block;width:100%;margin-top:12px;border:1px solid var(--brand);background:none;color:var(--brand);border-radius:12px;padding:10px 12px;font:inherit;font-size:var(--fs-sm);font-weight:700;cursor:pointer;min-height:44px}
+  .b-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  @media (max-width:420px){.b-acts{grid-template-columns:1fr 1fr}.b-acts .b-go:last-child{grid-column:span 2}}
+  .b-go{display:block;width:100%;border:1px solid var(--brand);background:none;color:var(--brand);border-radius:12px;padding:10px 12px;font:inherit;font-size:var(--fs-sm);font-weight:700;cursor:pointer;min-height:44px}
   @media (max-width:480px){.b-detail{padding:0 12px 12px}}
   body.home-compact main > #tiles,
   body.home-compact main > #todo,
@@ -116,7 +119,11 @@
     return `<div class="b-detail">
       <p class="b-sum"><b style="color:var(--crit)">要處理 ${s.todo.length}</b>・<b style="color:var(--muted)">沒回報 ${s.gone.length}</b>・<b style="color:var(--ok)">正常 ${ok}</b></p>
       <div class="c-grid">${list.map(cell).join('')}</div>
-      <button type="button" class="b-go" data-go="${esc(label)}">看完整車頁（要處理清單・巡車單・QR 碼）›</button>
+      <div class="b-acts">
+        <button type="button" class="b-go" data-fn="copyTodo" data-l="${esc(label)}">📋 複製要處理清單</button>
+        <button type="button" class="b-go" data-fn="printSheets" data-l="${esc(label)}">🖨️ 列印巡車單</button>
+        <button type="button" class="b-go" data-fn="showQR" data-l="${esc(label)}">▦ QR 碼</button>
+      </div>
     </div>`;
   }
 
@@ -143,7 +150,14 @@
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.go) { location.hash = '#cart=' + encodeURIComponent(b.dataset.go); return; }
+    if (b.dataset.fn) {
+      // 功能在 cart.js（window.hpesCart）；萬一還沒載到新版，就改開那台車的完整頁
+      const api = window.hpesCart;
+      const l = b.dataset.l;
+      if (api && typeof api[b.dataset.fn] === 'function') api[b.dataset.fn](b.dataset.fn === 'printSheets' ? [l] : l);
+      else location.hash = '#cart=' + encodeURIComponent(l);
+      return;
+    }
     if (b.dataset.cart) {
       const l = b.dataset.cart;
       if (openB.has(l)) openB.delete(l); else openB.add(l);
