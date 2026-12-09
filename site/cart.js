@@ -343,7 +343,7 @@
           .card p.scan{font-size:16pt;font-weight:800;color:#8b1a1a}
           ${list.length === 1 ? '.sheet{grid-template-columns:1fr}.card img{width:110mm;height:110mm}.card h1{font-size:44pt}.card p.scan{font-size:22pt}' : ''}
         </style></head><body><div class="sheet">
-        ${cards.map(({ l, src }) => `<div class="card"><h1>${esc(l)}</h1><img src="${src}" alt=""><p class="scan">手機掃一下，看這台車 iPad 的電量和使用量</p><p>${esc(school)} 資訊組</p></div>`).join('')}
+        ${cards.map(({ l, src }) => `<div class="card"><h1>${esc(l)}</h1><img src="${src}" alt=""><p class="scan">手機掃一下，查看<br>（1）平板使用率<br>（2）每台 iPad 的電量</p><p>${esc(school)} 資訊組</p></div>`).join('')}
         </div><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
       w.document.close();
     } catch (e) {
