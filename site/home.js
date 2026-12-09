@@ -128,6 +128,16 @@
     render();
   }
 
+  // 單車頁左上角加「‹ 全部充電車」（主畫面 App 沒有上一頁鍵）；按鈕交給 cart.js 的 data-act="home" 處理
+  const cartPage = document.getElementById('cartPage');
+  const addBack = () => {
+    const top = cartPage?.querySelector('.c-top');
+    if (top && !top.querySelector('[data-act="home"]') && !document.body.classList.contains('solo')) {
+      top.insertAdjacentHTML('afterbegin', '<button class="c-btn" type="button" data-act="home">‹ 全部充電車</button>');
+    }
+  };
+  if (cartPage) { new MutationObserver(addBack).observe(cartPage, { childList: true }); addBack(); }
+
   document.getElementById('reload')?.addEventListener('click', () => setTimeout(load, 300));
   setInterval(load, 5 * 60 * 1000);
   load();
