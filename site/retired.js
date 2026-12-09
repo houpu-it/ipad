@@ -36,7 +36,7 @@
       if (tags) tags.insertAdjacentHTML('afterbegin', '<span class="tag rt-note" title="' + TIP + '">♻️ 除帳留用</span>');
     }
   }
-  function later() { if (!queued) { queued = true; requestAnimationFrame(mark); } }
+  function later() { if (!queued) { queued = true; setTimeout(mark, 60); } }
 
   document.addEventListener('click', (e) => {
     const t = e.target.closest && e.target.closest('[data-id]');
