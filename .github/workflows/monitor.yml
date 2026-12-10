@@ -64,22 +64,6 @@ jobs:
             exit 1
           fi
 
-      # 後埔：使用率每日紀錄（看哪個月、星期幾比較高）。還沒開始記時是 404，程式會從空白開始；
-      # 已經開始記卻讀不到時，程式會停下來保護紀錄
-      - name: 取回使用率每日紀錄
-        run: |
-          status=$(curl -sSL --retry 3 --retry-delay 3 --max-time 30 -w '%{http_code}' "${SITE_URL}usage-history.json?t=$(date +%s)" -o prev-usage.json) || {
-            echo '無法下載使用率紀錄，停止更新以保護紀錄。' >&2
-            exit 1
-          }
-          if [ "$status" = 404 ]; then
-            rm -f prev-usage.json
-            echo '還沒有使用率紀錄。'
-          elif [ "$status" != 200 ]; then
-            echo "使用率紀錄回應 HTTP $status，停止更新以保護紀錄。" >&2
-            exit 1
-          fi
-
       - name: 從 Jamf 抓最新電量
         env:
           JAMF_URL: ${{ secrets.JAMF_URL }}
@@ -91,7 +75,7 @@ jobs:
           # 後埔：網頁「更新資料」按鈕觸發時（inventory=true）也請平板回報；其他時候照 Variables 設定
           JAMF_SEND_UPDATE_INVENTORY: ${{ inputs.inventory && '1' || vars.JAMF_SEND_UPDATE_INVENTORY }}
           JAMF_UPDATE_INTERVAL_MIN: ${{ vars.JAMF_UPDATE_INTERVAL_MIN }}
-        run: python scripts/fetch_jamf.py --prev prev.json --out site/data.json --usage-prev prev-usage.json --usage-out site/usage-history.json
+        run: python scripts/fetch_jamf.py --prev prev.json --out site/data.json
 
       - name: 保持排程不被停用（超過 30 天沒更新就提交一次）
         run: |
