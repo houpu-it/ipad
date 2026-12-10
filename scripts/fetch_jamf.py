@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def load_config(path=None):
     """讀 config.json（學校名稱、分車、門檻），並設定下面會用到的全域值。"""
-    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, CARTS, NAMED, OTHER, RETIRED
+    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, CARTS, NAMED, OTHER, OTHER_NAMES, RETIRED
     CFG = json.load(open(path or os.path.join(ROOT, "config.json"), encoding="utf-8"))
     th = CFG.get("thresholds", {})
     LOW = th.get("low", 50)                  # 低於這個百分比 → 需要追蹤
@@ -51,6 +51,8 @@ def load_config(path=None):
     NAMED = {n.strip().upper(): (c["prefix"].upper(), c["label"], c.get("kind", "student"))
              for c in CFG.get("carts", []) for n in c.get("names", [])}
     OTHER = CFG.get("otherLabel", "其他")
+    # 後埔：otherNames 裡的平板一律放「其他」，不進任何車（例：ZT19～ZT22，原特教組）
+    OTHER_NAMES = {n.strip().upper() for n in CFG.get("otherNames", [])}
     # 後埔：Jamf「部門」設成這個名稱的平板＝除帳留用：照常監控電量、使用率，只在 data.json 加上 "retired": true 供財產對帳
     RETIRED = (CFG.get("retiredDepartment") or "除帳留用").strip()
     return CFG
@@ -154,6 +156,8 @@ def iso(t):
 
 def classify(username: str, name: str):
     # 後埔：先看裝置名稱再看使用者名稱（Hpes IT 03 的使用者是 Teacher14，不能被分到老師機）
+    if (name or "").strip().upper() in OTHER_NAMES:
+        return "OTHER", OTHER, "other", None
     for key in (name, username):
         key = (key or "").upper()
         key = key.strip()
