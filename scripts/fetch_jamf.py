@@ -282,6 +282,91 @@ def build(devs, prev, now, depts=None):
     return out
 
 
+# ---- 後埔：使用率每日紀錄（usage-history.json）----
+# Jamf 只留「最後一次連線時間」，所以每次執行都把「這幾天有連線的平板」記下來，才看得出哪個月、星期幾比較高。
+# 兩種「有用」：
+#   c＝連上管理系統（教育部算法，開機連上 Wi-Fi 就算）
+#   u＝真的有拿出來用（同一天內電量從高點掉了 USED_DROP% 以上）
+# 最近 OPEN_DAYS 天保留平板 id 清單（之後的執行可能補到漏掉的連線），更早的只留台數。
+USED_DROP = 10
+OPEN_DAYS = 14
+
+
+def local_date(t):
+    return t.astimezone(TPE).strftime("%Y-%m-%d")
+
+
+def used_days(hist):
+    """電量紀錄裡，哪幾天（台灣日期）同一天內從高點掉了 USED_DROP% 以上。"""
+    days, peak = set(), {}
+    for t, b in hist:
+        pt = parse_time(t)
+        if pt is None or b is None:
+            continue
+        d = local_date(pt)
+        if d not in peak or b > peak[d]:
+            peak[d] = b
+        elif peak[d] - b >= USED_DROP:
+            days.add(d)
+    return days
+
+
+def update_usage_history(devices, prev, now):
+    days = {k: dict(v) for k, v in (prev.get("days") or {}).items()}
+    today = local_date(now)
+    since = prev.get("since") or today  # 第一次執行的那天開始記；更早的日子資料不完整，不記
+    open_from = local_date(now - dt.timedelta(days=OPEN_DAYS - 1))
+
+    def day(d):
+        x = days.setdefault(d, {})
+        x.setdefault("ci", [])
+        x.setdefault("ui", [])
+        return x
+
+    sets = {}
+    for d in devices:
+        ct = parse_time(d.get("contactAt"))
+        if ct and ct <= now + dt.timedelta(hours=1):
+            cd = local_date(ct)
+            if since <= cd and cd >= open_from:
+                sets.setdefault(cd, [set(), set()])[0].add(d["id"])
+        for ud in used_days(d.get("history") or []):
+            if since <= ud <= today and ud >= open_from:
+                sets.setdefault(ud, [set(), set()])[1].add(d["id"])
+    for d, (cs, us) in sets.items():
+        x = day(d)
+        x["ci"] = sorted(set(x["ci"]) | cs, key=lambda v: (len(v), v))
+        x["ui"] = sorted(set(x["ui"]) | us, key=lambda v: (len(v), v))
+    if since <= today:
+        day(today)["t"] = len(devices)  # 當天的總台數（以當天最後一次執行為準）
+
+    out = {}
+    for d in sorted(days):
+        x = days[d]
+        if "ci" in x:
+            x["c"], x["u"] = len(x["ci"]), len(x["ui"])
+        if not x.get("t"):
+            x["t"] = len(devices)
+        if d < open_from:  # 超過兩週就不會再補，只留台數
+            x.pop("ci", None)
+            x.pop("ui", None)
+        out[d] = x
+    return {"generatedAt": iso(now), "since": since, "usedDrop": USED_DROP, "days": out}
+
+
+def load_usage_prev(path, prev_data):
+    """讀上一輪使用率紀錄；不存在時只有「第一次」才允許從空白開始，避免整份紀錄被洗掉。"""
+    if path and os.path.exists(path) and os.path.getsize(path) > 0:
+        with open(path, encoding="utf-8") as f:
+            u = json.load(f)
+        if not isinstance(u, dict) or not isinstance(u.get("days"), dict):
+            raise ValueError("使用率紀錄格式不正確")
+        return u
+    if prev_data.get("usageSince"):
+        raise ValueError("之前已經開始記使用率，這次卻讀不到紀錄")
+    return {}
+
+
 def summarize(devices):
     s = {"total": len(devices)}
     for f in ("critical", "low", "night", "persist", "stale"):
@@ -373,12 +458,20 @@ def main():
     ap.add_argument("--prev", default="prev.json")
     ap.add_argument("--out", default="site/data.json")
     ap.add_argument("--config", default=None, help="預設是專案根目錄的 config.json")
+    ap.add_argument("--usage-prev", default=None, help="上一輪的 usage-history.json（後埔：使用率每日紀錄）")
+    ap.add_argument("--usage-out", default=None, help="這一輪要寫出的 usage-history.json")
     a = ap.parse_args()
     load_config(a.config)
     try:
         prev = load_previous(a.prev)
     except (OSError, ValueError, TypeError) as e:
         raise SystemExit(f"無法使用上一輪資料，為保護紀錄已停止更新：{e}") from e
+    usage_prev = None
+    if a.usage_out:
+        try:
+            usage_prev = load_usage_prev(a.usage_prev, prev)
+        except (OSError, ValueError, TypeError) as e:
+            raise SystemExit(f"無法使用上一輪使用率紀錄，為保護紀錄已停止更新：{e}") from e
     now = dt.datetime.now(UTC)
     jamf = Jamf(os.environ["JAMF_URL"])
     depts = {}
@@ -430,6 +523,15 @@ def main():
         "alerted": notify(devices, prev, now),
         "inventoryCommandAt": iso(last_cmd),
     }
+    if a.usage_out:
+        uh = update_usage_history(devices, usage_prev, now)
+        data["usageSince"] = uh["since"]
+        os.makedirs(os.path.dirname(a.usage_out) or ".", exist_ok=True)
+        with open(a.usage_out, "w", encoding="utf-8") as f:
+            json.dump(uh, f, ensure_ascii=False, separators=(",", ":"))
+        log("使用率紀錄：從", uh["since"], "開始，共", len(uh["days"]), "天")
+    elif prev.get("usageSince"):
+        data["usageSince"] = prev["usageSince"]
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
