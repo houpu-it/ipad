@@ -17,10 +17,9 @@
   },
   "utcOffsetHours": 8,
   "historyDays": 14,
-  "_carts說明": "後埔命名是「代號＋數字」（A01、Teacher 06），數字就是格號。每車 30 號是主控機（教用）。ZL01～ZL23、ZT01～ZT02 同一台 Z 車（25 台）；ZT19～ZT22 屬特教組（用 names 指定名稱）。Z 加三位數的平板待改名，暫時會出現在「其他」。全部列 student：列入待檢查與推播。",
+  "_carts說明": "後埔命名是「代號＋數字」（A01、Teacher 06），數字就是格號。每車 30 號是主控機（教用）。ZL01～ZL23、ZT01～ZT02 同一台 Z 車（25 台）；ZT19～ZT22（原特教組，已取消）用 otherNames 放進「其他」。Z 加三位數的平板待改名，暫時會出現在「其他」。全部列 student：列入待檢查與推播。",
   "carts": [
     { "prefix": "Teacher", "label": "老師教學用", "kind": "student" },
-    { "prefix": "特教組", "label": "特教組", "kind": "student", "names": ["ZT19", "ZT20", "ZT21", "ZT22"] },
     { "prefix": "ZL", "label": "Z 車（小志工）", "kind": "student" },
     { "prefix": "ZT", "label": "Z 車（小志工）", "kind": "student" },
     { "prefix": "Hpes IT", "label": "資訊組 Hpes IT", "kind": "student" },
@@ -55,5 +54,6 @@
     { "prefix": "X", "label": "X 車", "kind": "student" },
     { "prefix": "Y", "label": "Y 車", "kind": "student" }
   ],
-  "otherLabel": "其他（待改名）"
+  "otherLabel": "其他（待改名）",
+  "otherNames": ["ZT19", "ZT20", "ZT21", "ZT22"]
 }
