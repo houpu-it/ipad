@@ -46,6 +46,7 @@
   body.home-compact main > .ac2-home,
   body.home-compact main > .how{display:none!important}
   body.cart-mode #homeList{display:none!important}
+  body:not(.cart-mode) #cartPage{display:none!important}
   `;
   document.head.appendChild(style);
 
