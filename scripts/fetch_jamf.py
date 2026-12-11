@@ -204,10 +204,6 @@ def charged_since(hist, since_iso, rise=2):
     return False
 
 
-DEPT_SEEN = {}
-UL_KEYS = set()
-
-
 def build(devs, prev, now, depts=None):
     prev_by_id = {str(d["id"]): d for d in prev.get("devices", [])}
     cutoff = now - dt.timedelta(days=HISTORY_DAYS)
@@ -275,10 +271,6 @@ def build(devs, prev, now, depts=None):
         })
         if dept == RETIRED:
             out[-1]["retired"] = True
-        # 診斷用：記下平板上出現過哪些部門名稱、userAndLocation 有哪些欄位（只記名稱，不記使用者）
-        UL_KEYS.update(ul.keys())
-        if dept:
-            DEPT_SEEN[dept] = DEPT_SEEN.get(dept, 0) + 1
     return out
 
 
@@ -423,8 +415,9 @@ def main():
         "thresholds": {"low": LOW, "critical": CRITICAL, "nightFull": NIGHT_FULL, "staleHours": STALE_HOURS,
                        "nightStart": "%02d:%02d" % NIGHT_START, "nightEnd": "%02d:%02d" % NIGHT_END},
         "carts": [label for _, label, _ in CARTS] + [OTHER],
-        # 詳情窗「到 Jamf 排查」按鈕用：只放主機網址（登入仍需網管自己輸入帳密），不放任何帳密
-        "jamfUrl": (CFG.get("jamfConsoleUrl") or os.environ.get("JAMF_URL") or "").rstrip("/"),
+        # 後埔 2026-12-11：不再把 Jamf 主機網址放進公開的 data.json（詳情窗的「到 Jamf 排查」按鈕因此不顯示）；
+        # 真的要按鈕，在 config.json 填 jamfConsoleUrl（等於公開這個網址）
+        "jamfUrl": (CFG.get("jamfConsoleUrl") or "").rstrip("/"),
         "summary": summarize(devices),
         "devices": devices,
         "alerted": notify(devices, prev, now),
@@ -434,8 +427,8 @@ def main():
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     log("完成：", json.dumps(data["summary"], ensure_ascii=False))
-    log("部門清單：", len(depts), "個；平板上的部門：", json.dumps(DEPT_SEEN, ensure_ascii=False), "；除帳留用", sum(1 for d in devices if d.get("retired")), "台")
-    log("userAndLocation 欄位：", sorted(UL_KEYS))
+    # 2026-12-11：專案是公開的，執行紀錄人人看得到；只留台數，不再印出部門名稱與欄位清單
+    log("除帳留用", sum(1 for d in devices if d.get("retired")), "台")
 
 
 if __name__ == "__main__":
