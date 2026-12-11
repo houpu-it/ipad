@@ -39,7 +39,7 @@
 | `scripts/fetch_jamf.py` | 從 Jamf 抓資料、判斷問題、推播（只用 Python 標準函式庫） |
 | `.github/workflows/monitor.yml` | GitHub 自動流程：抓資料 → 發布網頁 |
 | `site/` | 網頁（純 HTML／CSS／JS，讀 `data.json`） |
-| `gas/Code.gs` | Apps Script 鬧鐘：每 30 分鐘叫 GitHub 跑一次（GitHub 內建排程常延遲好幾小時，只當每 6 小時的備援） |
+| （不在專案裡） | 後埔的 Apps Script 鬧鐘程式只放在 Google 專案「iPad 電量監控站鬧鐘」裡（含通關碼、冷卻時間、上班日排程），以那邊為準 |
 
 ---
 
@@ -135,7 +135,7 @@ GitHub 內建的定時執行常常晚好幾個小時才跑，所以石門改用 
    - Repository access：**Only select repositories**，只選這個專案
    - Permissions：**Actions** 設 **Read and write**，其他都不用
    - 複製產生的金鑰（`github_pat_` 開頭）
-2. **建 Apps Script**：到 https://script.google.com 新增專案，把 `gas/Code.gs` 的內容貼進去，把第一行的 `REPO` 改成「你的帳號/你的專案名稱」。
+2. **建 Apps Script**：到 https://script.google.com 新增專案，貼上鬧鐘程式（原版在 cagoooo/ipad-battery-monitor 的 `gas/Code.gs`；後埔實際使用的版本在 Google 專案「iPad 電量監控站鬧鐘」），把 `REPO` 改成「你的帳號/你的專案名稱」。
 3. **存金鑰**：左邊齒輪「專案設定」→ 最下面「指令碼屬性」→ 新增屬性，名稱 `GITHUB_TOKEN`，值貼上金鑰。
 4. **啟動**：回到編輯器，上方函式選 `setup` → 執行 → 照畫面按「審查權限 → 允許」。
 
@@ -147,7 +147,7 @@ GitHub 內建的定時執行常常晚好幾個小時才跑，所以石門改用 
 
 - 帳密只放在 GitHub Secrets 和 Apps Script 指令碼屬性，程式碼裡沒有任何密碼。
 - 網頁只顯示裝置名稱、使用者名稱、機型、電量和回報時間，不顯示序號、網路位址、UDID。
-- 「到 Jamf 排查」按鈕需要 Jamf 主機網址，所以公開的 `data.json` 會帶有 Jamf 網址（取自 Secret `JAMF_URL`，或 `config.json` 的選填欄位 `jamfConsoleUrl`）；這只是登入頁網址，沒有帳密進不去。
+- 後埔：公開的 `data.json` 不放 Jamf 主機網址，所以詳情窗沒有「到 Jamf 排查」按鈕。要按鈕的話在 `config.json` 填 `jamfConsoleUrl`（等於公開這個網址）。
 - 每台電量紀錄最多保留 14 天且不超過 80 筆；回報頻繁時涵蓋的時間會較短。
 
 ## 授權
