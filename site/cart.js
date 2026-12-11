@@ -76,6 +76,8 @@
   .c-tag{display:inline-block;border-radius:999px;padding:1px 9px;color:#fff;font-size:13px;margin:0 4px 4px 0}
   .c-item p{margin:2px 0;font-size:var(--fs-sm);color:var(--muted)}
   body.solo .cartnav,body.solo [data-act="usage"]{display:none!important}
+  /* 2026-12-11：保管老師掃 QR 進來的單頁，不顯示「複製清單／列印巡車單／QR 碼」與需要通關碼的「更新資料」 */
+  body.solo #cartPage .c-top [data-act="copy"],body.solo #cartPage .c-top [data-act="sheet"],body.solo #cartPage .c-top [data-act="qr"],body.solo .run-btn{display:none!important}
   .c-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:7px}
   .c-slot{border:2px solid var(--c);border-radius:10px;padding:4px 2px;text-align:center;background:var(--card);position:relative;overflow:hidden;min-height:58px}
   .c-slot .n{display:block;font-size:13px;color:var(--muted);position:relative}
