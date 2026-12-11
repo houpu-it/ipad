@@ -46,6 +46,23 @@
   body.home-compact main > .ac2-home,
   body.home-compact main > .how{display:none!important}
   body.cart-mode #homeList{display:none!important}
+  /* 2026-12-11：全校電量總覽卡（圓環＋三個數字＋一句話列出要去哪幾台車） */
+  .s-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin-top:6px}
+  .s-card h2{margin:0 0 10px;font-size:var(--fs-md);color:var(--muted);font-weight:800}
+  .s-top{display:grid;grid-template-columns:auto 1fr;gap:clamp(14px,4vw,28px);align-items:center}
+  .s-ring{width:clamp(112px,30vw,150px);height:auto;display:block}
+  .s-ring text{font-family:inherit;fill:var(--ink)}
+  .s-rows{display:grid;gap:8px}
+  .s-row{display:flex;align-items:baseline;gap:10px;font-size:var(--fs-md)}
+  .s-row i{width:12px;height:12px;border-radius:50%;flex:none;align-self:center}
+  .s-row span{flex:1}
+  .s-row b{font-size:clamp(24px,6vw,30px);font-weight:900;font-variant-numeric:tabular-nums;line-height:1}
+  .s-sub{font-size:var(--fs-sm);color:var(--muted);margin:-4px 0 0 22px}
+  .s-sub i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+  .s-lines{border-top:1px solid var(--line);margin-top:14px;padding-top:10px;display:grid;gap:6px;font-size:var(--fs-sm);line-height:1.6}
+  .s-lines p{margin:0}
+  .s-lines b{font-weight:800}
+  .s-more{margin-top:10px;border:0;background:none;color:var(--brand);font:inherit;font-size:var(--fs-sm);font-weight:700;cursor:pointer;padding:6px 0}
   body:not(.cart-mode) #cartPage{display:none!important}
   `;
   document.head.appendChild(style);
@@ -128,21 +145,68 @@
     </div>`;
   }
 
+  // ---- 全校電量總覽卡：數字跟每台車那一列用同一套判斷（stat），兩邊一定對得起來 ----
+  const letters = (ls) => {
+    const c = ls.filter(isCart).map(badgeChar).sort((x, y) => x.localeCompare(y, 'en'));
+    const o = ls.filter((l) => !isCart(l)).map(shortName);
+    return [c.length ? `${c.join('、')} 車` : '', ...o].filter(Boolean).join('、');
+  };
+  function summary(labels) {
+    let todo = 0; let gone = 0; let ac2 = 0; let total = 0;
+    const todoL = []; const allGone = []; const mostGone = []; const ac2L = [];
+    labels.forEach((l) => {
+      const s = stat(l);
+      if (!s.list.length) return;
+      const a = s.list.filter(isAC2).length;
+      total += s.list.length; todo += s.todo.length; gone += s.gone.length; ac2 += a;
+      if (s.todo.length) todoL.push(l);
+      if (s.gone.length === s.list.length) allGone.push(l);
+      else if (s.gone.length / s.list.length >= 0.5) mostGone.push(l);
+      if (a) ac2L.push(l);
+    });
+    const ok = total - todo - gone;
+    // 圓環：要處理（紅）→ 沒回報（灰）→ AC2（紫）→ 正常（綠）
+    const segs = [[todo, 'var(--crit)'], [gone - ac2, 'var(--stale)'], [ac2, '#9b3fb5'], [ok, 'var(--ok)']];
+    const R = 52; const C = 2 * Math.PI * R; let off = 0;
+    const arcs = segs.filter(([n]) => n > 0).map(([n, c]) => {
+      const len = (n / (total || 1)) * C;
+      const gap = len > 4 ? 2 : 0;
+      const el = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${c}" stroke-width="16" stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`;
+      off += len; return el;
+    }).join('');
+    const line = (cls, label, ls, tail = '') => (ls.length ? `<p><b style="color:${cls}">${label}：</b>${esc(letters(ls))}${tail}</p>` : '');
+    return `<div class="s-card">
+      <h2>全校電量</h2>
+      <div class="s-top">
+        <svg class="s-ring" viewBox="0 0 140 140" role="img" aria-label="全校 ${total} 台：要處理 ${todo}、沒回報 ${gone}、正常 ${ok}">
+          <circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--line)" stroke-width="16"/>${arcs}
+          <text x="70" y="72" text-anchor="middle" font-size="30" font-weight="900">${total}</text>
+          <text x="70" y="94" text-anchor="middle" font-size="13" style="fill:var(--muted)">台</text></svg>
+        <div class="s-rows">
+          <div class="s-row"><i style="background:var(--crit)"></i><span>要處理</span><b>${todo}</b></div>
+          <div class="s-row"><i style="background:var(--stale)"></i><span>沒回報</span><b>${gone}</b></div>
+          ${ac2 ? `<div class="s-sub"><i style="background:#9b3fb5"></i>其中 AC2 ${ac2} 台</div>` : ''}
+          <div class="s-row"><i style="background:var(--ok)"></i><span>正常</span><b>${ok}</b></div>
+        </div>
+      </div>
+      ${todoL.length + allGone.length + mostGone.length + ac2L.length ? `<div class="s-lines">
+        ${line('var(--crit)', '要處理', todoL)}
+        ${line('var(--muted)', '整車沒回報', allGone)}
+        ${line('var(--muted)', '大多沒回報', mostGone)}
+        ${line('#9b3fb5', '要用 AC2 重置', ac2L, `，共 ${ac2} 台（管理描述檔已過期，遠端救不回來）`)}
+      </div>` : '<div class="s-lines"><p>全部平板電量正常、都有回報 👍</p></div>'}
+      <button type="button" class="s-more" data-act="detail" aria-expanded="${open}">${open ? '收起全校細節 ⌃' : '看全校細節（巡檢任務、格子圖、很久沒回報）⌄'}</button>
+    </div>`;
+  }
+
   function render() {
     const seen = new Set();
     const labels = [];
     for (const l of [...(data.carts || []), ...(data.devices || []).map((d) => d.cartLabel)]) if (!seen.has(l)) { seen.add(l); labels.push(l); }
     const carts = labels.filter(isCart).sort((a, b) => a.localeCompare(b, 'en'));
     const others = labels.filter((l) => !isCart(l));
-    let todoAll = 0; let goneAll = 0;
-    labels.forEach((l) => { const s = stat(l); todoAll += s.todo.length; goneAll += s.gone.length; });
     box.innerHTML = `
-      <div class="h-group" style="margin-top:6px">
-        <button type="button" class="h-row" data-act="detail" aria-expanded="${open}">
-          <span class="h-badge" style="background:${todoAll + goneAll ? 'var(--crit)' : 'var(--ok)'}">${todoAll + goneAll ? '!' : '✓'}</span>
-          <span class="h-name">全校要處理 ${todoAll + goneAll} 台<small>電量有狀況 ${todoAll} 台・3 天以上沒回報 ${goneAll} 台</small></span>
-          <span class="h-chev" aria-hidden="true">${open ? '⌃' : '⌄'}</span></button>
-      </div>
+      ${summary(labels)}
       <h2 class="h-sec">充電車</h2>
       <div class="h-group">${carts.map(row).join('')}</div>
       ${others.length ? `<h2 class="h-sec">其他群組</h2><div class="h-group">${others.map(row).join('')}</div>` : ''}`;
