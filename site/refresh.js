@@ -53,10 +53,11 @@
   };
 
   const busy = (on) => { btn.disabled = on; btn.classList.toggle('busy', on); };
+  // 2026-12-11 瘦身：只問「資料檔換了沒」（HEAD，幾百位元組），不再每 15 秒下載整個 data.json（約 425 KB）
   const stamp = async () => {
     try {
-      const d = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json());
-      return d.generatedAt || '';
+      const r = await fetch('data.json?t=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
+      return r.ok ? (r.headers.get('last-modified') || r.headers.get('etag') || '') : '';
     } catch (e) { return ''; }
   };
 
