@@ -9,12 +9,12 @@ const SHELL = [
   './',
   'index.html',
   `style.css?v=${VERSION}`,
-  `app.js?v=${VERSION}`,
   'icon.svg',
   'favicon-32.png',
   'manifest.webmanifest',
 ];
 
+// 2026-12-11：拿掉預先快取裡的 app.js?v=1.6.5（網頁實際載入 app.js?v=1.6.6-1，舊網址每次安裝白下載一份）
 self.addEventListener('install', (event) => {
   // 2026-12-10 恢復原本讀法；裝好就直接接手，才不會卡在上一版
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
