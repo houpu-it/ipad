@@ -10,6 +10,10 @@
   const tabs = document.querySelector('.vtabs');
   const main = document.querySelector('main');
   if (!tabs || !main) return;
+  // 2026-12-11：只給管理員看——這台裝置輸入過「🔄 更新資料」的通關碼（refresh.js 存在 hpes-run-pin）才顯示這個分頁
+  let unlocked = false;
+  try { unlocked = !!localStorage.getItem('hpes-run-pin'); } catch (e) { /* 存取不了就當作沒輸入過 */ }
+  if (!unlocked) return;
   const TZ_MS = 8 * 3600e3;
   const WD = ['一', '二', '三', '四', '五', '六', '日'];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -176,7 +180,7 @@
       ${school.length ? `<h3>星期幾用得多</h3><div class="a-bars">${byWd.map((x) => bar(`星期${x.w}`, x.u, x.c, x.n ? `${x.n} 天` : '', !x.n)).join('')}</div>` : ''}
       ${months.length >= 2 ? `<h3>各月份</h3><div class="a-bars">${months.map((m) => { const l = school.filter((x) => x.d.startsWith(m)); return bar(`${+m.slice(5)} 月`, avg(l), avgC(l), `${l.length} 天`); }).join('')}</div>` : ''}
       ${cartHtml}
-      <p class="a-hint" style="margin-top:16px">這一頁只在首頁出現；保管老師掃車上 QR 碼進來的單頁看不到。它不是真正的密碼鎖，知道首頁網址的人點得到。</p>`;
+      <p class="a-hint" style="margin-top:16px">這一頁只在輸入過「更新資料」通關碼的裝置上出現，其他人（包括保管老師）打開網站看不到這個分頁。</p>`;
   }
 
   // 一打開就是「實際使用」（上次停在這頁、或網址是 #actual）；保管老師單頁不切換
