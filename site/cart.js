@@ -61,6 +61,13 @@
   #cartPage .c-top .sp{flex:1}
   #cartPage .c-btn{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font:inherit;font-size:var(--fs-sm);cursor:pointer;min-height:40px;color:var(--ink)}
   #cartPage .c-btn.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
+  /* 2026-12-11：手機上「複製清單／巡車單／QR 碼」排成一樣寬的一列，「‹ 全部充電車」單獨一行靠左 */
+  @media (max-width:600px){
+    #cartPage .c-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch}
+    #cartPage .c-top .sp{display:none}
+    #cartPage .c-top [data-act="home"]{grid-column:1/-1;justify-self:start}
+    #cartPage .c-top .c-btn:not([data-act="home"]){border-radius:14px;padding:8px 6px;line-height:1.25;text-align:center}
+  }
   .c-head{display:flex;gap:14px;align-items:center;margin-bottom:6px}
   .c-badge{width:64px;height:64px;border-radius:16px;color:#fff;display:grid;place-items:center;font-size:30px;font-weight:800;flex:none}
   .c-head h2{margin:0;font-size:var(--fs-lg)}
