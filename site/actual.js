@@ -54,6 +54,19 @@
   #actual .a-bar .v{text-align:right;font-variant-numeric:tabular-nums}
   #actual .a-bar .v b{color:var(--a-u)}
   #actual .a-empty{color:var(--muted);font-size:var(--fs-sm);padding:6px 0}
+  #actual .s-wrap{overflow-x:auto;padding-bottom:2px}
+  #actual .s-grid{display:grid;grid-template-columns:auto repeat(10,minmax(24px,1fr));gap:3px;align-items:center;min-width:320px}
+  #actual .s-grid .h{color:var(--muted);text-align:center;font-size:12px;line-height:1.25;white-space:nowrap}
+  #actual .s-grid .h.d{grid-column:span 2;border-bottom:1px solid var(--line);padding-bottom:2px}
+  #actual .s-grid .l{font-size:var(--fs-sm);white-space:nowrap;padding-right:6px}
+  #actual .s-grid .x{height:26px;border-radius:6px;border:0;padding:0;background:var(--line);color:var(--ink);font:inherit;font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
+  #actual .s-grid .x.pm{margin-right:5px}
+  #actual .s-grid .x.na{background:transparent;border:1px dashed var(--line);cursor:default}
+  #actual .s-grid .x.sel{outline:2px solid var(--ink);outline-offset:-2px}
+  #actual .s-grid .x.hi{color:#fff}
+  #actual .s-grid .sep{grid-column:1/-1;height:4px}
+  #actual .s-detail{font-size:var(--fs-sm);line-height:1.7;margin:10px 0 0;min-height:1.7em;color:var(--muted)}
+  #actual .s-detail b{color:var(--ink)}
   @media print{#actual{display:none!important}}
   `;
   const st = document.createElement('style');
@@ -75,6 +88,22 @@
   (document.getElementById('usage') || tabs).after(panel);
 
   let hist = null; let data = null; let loading = null; let active = false;
+  let slotMap = new Map(); // 2026-12-15：各車使用時段，「車|日期|am/pm」→ 平板名稱
+  const SLOTS = [['am', 8, 12, '上午'], ['pm', 12, 17, '下午']];
+
+  // 點時段格子：下面列出是哪幾台
+  panel.addEventListener('click', (e) => {
+    const c = e.target.closest('.s-grid .x[data-k]');
+    if (!c) return;
+    panel.querySelectorAll('.s-grid .x.sel').forEach((x) => x.classList.remove('sel'));
+    c.classList.add('sel');
+    const [lab, d, k] = c.dataset.k.split('|');
+    const names = (slotMap.get(c.dataset.k) || []).slice().sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }));
+    const out = panel.querySelector('.s-detail');
+    if (!out) return;
+    const head = `<b>${esc(lab === '*' ? '全校' : shortName(lab))}・${md(d)}（${WD[wdOf(d)]}）${k === 'am' ? '上午' : '下午'}：${names.length} 台</b>`;
+    out.innerHTML = lab === '*' || !names.length ? head : `${head}<br>${names.map(esc).join('、')}`;
+  });
 
   function show(on) {
     active = on;
@@ -163,6 +192,74 @@
         <div class="a-bars">${rows.map((r) => bar(esc(shortName(r.l)), r.p, null, `${r.u}/${r.n}`, r.u === 0)).join('')}</div>`;
     }
 
+    // 2026-12-15：各車使用時段——當天算「有用」的平板，再看電量是上午（8–12）還是下午（12–17）掉的（那半天掉 5% 以上）
+    let slotHtml = '';
+    if (data && data.devices) {
+      const drop = hist.usedDrop || 10;
+      const PART = 5;
+      const sdays = [];
+      for (let i = 0; sdays.length < 5 && i < 14; i += 1) { const d = addDays(today, -i); if (wdOf(d) < 5) sdays.unshift(d); }
+      const cover = new Set(); const tot = new Map();
+      slotMap = new Map();
+      const push = (key, name) => { if (!slotMap.has(key)) slotMap.set(key, []); slotMap.get(key).push(name); };
+      data.devices.forEach((dv) => {
+        const lab = dv.cartLabel;
+        tot.set(lab, (tot.get(lab) || 0) + 1);
+        const byDay = {};
+        (dv.history || []).forEach(([t, b]) => {
+          const ms = Date.parse(t);
+          if (Number.isNaN(ms) || b == null) return;
+          const d = new Date(ms + TZ_MS).toISOString().slice(0, 10);
+          (byDay[d] = byDay[d] || []).push([ms + TZ_MS, b]);
+        });
+        sdays.forEach((d) => {
+          const pts = byDay[d];
+          if (!pts) return;
+          cover.add(d);
+          pts.sort((a, b) => a[0] - b[0]);
+          let peak = -1; let used = false;
+          pts.forEach(([, b]) => { if (b > peak) peak = b; else if (peak - b >= drop) used = true; });
+          if (!used) return;
+          const base = Date.parse(`${d}T00:00:00Z`);
+          const acc = { am: 0, pm: 0 };
+          for (let i = 1; i < pts.length; i += 1) {
+            const [t1, b1] = pts[i - 1]; const [t2, b2] = pts[i];
+            if (b1 - b2 <= 0 || t2 <= t1) continue;
+            SLOTS.forEach(([k, s, e]) => { // 兩次回報之間掉的電量，照時間比例分給上午／下午
+              const ov = Math.min(t2, base + e * 3600e3) - Math.max(t1, base + s * 3600e3);
+              if (ov > 0) acc[k] += ((b1 - b2) * ov) / (t2 - t1);
+            });
+          }
+          SLOTS.forEach(([k]) => { if (acc[k] >= PART) { push(`${lab}|${d}|${k}`, dv.name); push(`*|${d}|${k}`, dv.name); } });
+        });
+      });
+      const nowH = new Date(Date.now() + TZ_MS).getUTCHours();
+      const n = (key) => (slotMap.get(key) || []).length;
+      const schoolMax = Math.max(1, ...sdays.flatMap((d) => SLOTS.map(([k]) => n(`*|${d}|${k}`))));
+      const cell = (lab, size, d, k, s) => {
+        if (!cover.has(d) || (d === today && nowH < s)) return `<span class="x na ${k}"></span>`;
+        const key = `${lab}|${d}|${k}`; const v = n(key);
+        const p = Math.round((v / size) * 100);
+        const bg = v ? `background:color-mix(in srgb,var(--a-u) ${Math.max(18, p)}%,var(--line))` : '';
+        return `<button type="button" class="x ${k}${p > 55 ? ' hi' : ''}" style="${bg}" data-k="${esc(key)}" title="${v} 台">${v || ''}</button>`;
+      };
+      const labs = [...tot.keys()].filter(isCart).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+      const amSum = sdays.reduce((s, d) => s + n(`*|${d}|am`), 0);
+      const pmSum = sdays.reduce((s, d) => s + n(`*|${d}|pm`), 0);
+      slotHtml = `<h3>各車使用時段（最近 5 個上課日）</h3>
+        <p class="a-hint">數字是那半天有拿出來用的台數，顏色越深＝這台車越多台在用；點格子看是哪幾台。
+        上午＝8–12 點、下午＝12–17 點，看電量是哪個時段掉的（掉 5% 以上才算）。電量大約每小時回報一次，接近中午的使用可能算到上午或下午。
+        這 5 天合計：上午 <b>${amSum}</b> 台次、下午 <b>${pmSum}</b> 台次。</p>
+        <div class="s-wrap"><div class="s-grid">
+          <span></span>${sdays.map((d) => `<span class="h d">${d === today ? '今天' : md(d)}<br>（${WD[wdOf(d)]}）</span>`).join('')}
+          <span></span>${sdays.map(() => '<span class="h">上</span><span class="h">下</span>').join('')}
+          <span class="l"><b>全校</b></span>${sdays.map((d) => SLOTS.map(([k, s]) => cell('*', schoolMax, d, k, s)).join('')).join('')}
+          <span class="sep"></span>
+          ${labs.map((l) => `<span class="l">${esc(shortName(l))}</span>${sdays.map((d) => SLOTS.map(([k, s]) => cell(l, tot.get(l), d, k, s)).join('')).join('')}`).join('')}
+        </div></div>
+        <p class="s-detail">點上面的格子，這裡會列出那半天用了哪幾台。</p>`;
+    }
+
     panel.innerHTML = `
       <h2>🧑‍🏫 實際使用</h2>
       <p class="a-hint">當天電量從最高點掉了 ${hist.usedDrop || 10}% 以上，就算這台當天<b>真的有拿出來用</b>（放在充電車裡電量不會掉）。
@@ -180,6 +277,7 @@
       ${school.length ? `<h3>星期幾用得多</h3><div class="a-bars">${byWd.map((x) => bar(`星期${x.w}`, x.u, x.c, x.n ? `${x.n} 天` : '', !x.n)).join('')}</div>` : ''}
       ${months.length >= 2 ? `<h3>各月份</h3><div class="a-bars">${months.map((m) => { const l = school.filter((x) => x.d.startsWith(m)); return bar(`${+m.slice(5)} 月`, avg(l), avgC(l), `${l.length} 天`); }).join('')}</div>` : ''}
       ${cartHtml}
+      ${slotHtml}
       <p class="a-hint" style="margin-top:16px">這一頁只在輸入過「更新資料」通關碼的裝置上出現，其他人（包括保管老師）打開網站看不到這個分頁。</p>`;
   }
 
