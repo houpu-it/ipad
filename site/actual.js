@@ -54,16 +54,18 @@
   #actual .a-bar .v{text-align:right;font-variant-numeric:tabular-nums}
   #actual .a-bar .v b{color:var(--a-u)}
   #actual .a-empty{color:var(--muted);font-size:var(--fs-sm);padding:6px 0}
-  #actual .s-wrap{overflow-x:auto;padding-bottom:2px}
-  #actual .s-grid{display:grid;grid-template-columns:auto repeat(10,minmax(24px,1fr));gap:3px;align-items:center;min-width:320px}
+  #actual{min-width:0}
+  #actual .s-wrap{overflow-x:auto;padding-bottom:2px;max-width:100%}
+  #actual .s-grid{display:grid;grid-template-columns:auto repeat(15,minmax(15px,1fr));gap:2px;align-items:center;min-width:320px}
   #actual .s-grid .h{color:var(--muted);text-align:center;font-size:12px;line-height:1.25;white-space:nowrap}
-  #actual .s-grid .h.d{grid-column:span 2;border-bottom:1px solid var(--line);padding-bottom:2px}
-  #actual .s-grid .l{font-size:var(--fs-sm);line-height:1.2;max-width:5em;word-break:keep-all;padding-right:6px}
-  #actual .s-grid .x{height:26px;border-radius:6px;border:0;padding:0;background:var(--line);color:var(--ink);font:inherit;font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
-  #actual .s-grid .x.pm{margin-right:5px}
+  #actual .s-grid .h.d{grid-column:span 3;border-bottom:1px solid var(--line);padding-bottom:2px}
+  #actual .s-grid .l{font-size:13px;line-height:1.2;max-width:5em;word-break:keep-all;padding-right:4px}
+  #actual .s-grid .x{height:26px;border-radius:6px;border:0;padding:0;background:var(--line);color:var(--ink);font:inherit;font-size:10.5px;letter-spacing:-.4px;font-variant-numeric:tabular-nums;cursor:pointer}
+  #actual .s-grid .x.ev{margin-right:4px}
   #actual .s-grid .x.na{background:transparent;border:1px dashed var(--line);cursor:default}
   #actual .s-grid .x.sel{outline:2px solid var(--ink);outline-offset:-2px}
   #actual .s-grid .x.hi{color:#fff}
+  #actual .s-grid .x.big{font-size:9px;letter-spacing:-.6px}
   #actual .s-grid .sep{grid-column:1/-1;height:4px}
   #actual .s-detail{font-size:var(--fs-sm);line-height:1.7;margin:10px 0 0;min-height:1.7em;color:var(--muted)}
   #actual .s-detail b{color:var(--ink)}
@@ -89,7 +91,7 @@
 
   let hist = null; let data = null; let loading = null; let active = false;
   let slotMap = new Map(); // 2026-12-15：各車使用時段，「車|日期|am/pm」→ 平板名稱
-  const SLOTS = [['am', 8, 12, '上午'], ['pm', 12, 17, '下午']];
+  const SLOTS = [['am', 8, 12, '上午'], ['pm', 12, 17, '下午'], ['ev', 17, 22, '晚上']]; // 2026-12-15 加晚上
 
   // 點時段格子：下面列出是哪幾台
   panel.addEventListener('click', (e) => {
@@ -101,7 +103,7 @@
     const names = (slotMap.get(c.dataset.k) || []).slice().sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }));
     const out = panel.querySelector('.s-detail');
     if (!out) return;
-    const head = `<b>${esc(lab === '*' ? '全校' : shortName(lab))}・${md(d)}（${WD[wdOf(d)]}）${k === 'am' ? '上午' : '下午'}：${names.length} 台</b>`;
+    const head = `<b>${esc(lab === '*' ? '全校' : shortName(lab))}・${md(d)}（${WD[wdOf(d)]}）${(SLOTS.find((x) => x[0] === k) || [])[3] || ''}：${names.length} 台</b>`;
     out.innerHTML = lab === '*' || !names.length ? head : `${head}<br>${names.map(esc).join('、')}`;
   });
 
@@ -221,7 +223,7 @@
           pts.forEach(([, b]) => { if (b > peak) peak = b; else if (peak - b >= drop) used = true; });
           if (!used) return;
           const base = Date.parse(`${d}T00:00:00Z`);
-          const acc = { am: 0, pm: 0 };
+          const acc = { am: 0, pm: 0, ev: 0 };
           for (let i = 1; i < pts.length; i += 1) {
             const [t1, b1] = pts[i - 1]; const [t2, b2] = pts[i];
             if (b1 - b2 <= 0 || t2 <= t1) continue;
@@ -241,7 +243,7 @@
         const key = `${lab}|${d}|${k}`; const v = n(key);
         const p = Math.round((v / size) * 100);
         const bg = v ? `background:color-mix(in srgb,var(--a-u) ${Math.max(18, p)}%,var(--line))` : '';
-        return `<button type="button" class="x ${k}${p > 55 ? ' hi' : ''}" style="${bg}" data-k="${esc(key)}" title="${v} 台">${v || ''}</button>`;
+        return `<button type="button" class="x ${k}${p > 55 ? ' hi' : ''}${v >= 100 ? ' big' : ''}" style="${bg}" data-k="${esc(key)}" title="${v} 台">${v || ''}</button>`;
       };
       const labs = [...tot.keys()].filter(isCart).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
       // 2026-12-15：車以外的分類（老師教學用、教務處…）放在車子下面，「其他」排最後
@@ -249,13 +251,14 @@
       const row = (l) => `<span class="l">${esc(shortName(l).replace(/\s*Hpes IT$/i, ''))}</span>${sdays.map((d) => SLOTS.map(([k, s]) => cell(l, tot.get(l), d, k, s)).join('')).join('')}`;
       const amSum = sdays.reduce((s, d) => s + n(`*|${d}|am`), 0);
       const pmSum = sdays.reduce((s, d) => s + n(`*|${d}|pm`), 0);
+      const evSum = sdays.reduce((s, d) => s + n(`*|${d}|ev`), 0);
       slotHtml = `<h3>各車使用時段（最近 5 個上課日）</h3>
         <p class="a-hint">數字是那半天有拿出來用的台數，顏色越深＝這台車越多台在用；點格子看是哪幾台。
-        上午＝8–12 點、下午＝12–17 點，看電量是哪個時段掉的（掉 5% 以上才算）。電量大約每小時回報一次，接近中午的使用可能算到上午或下午。
-        這 5 天合計：上午 <b>${amSum}</b> 台次、下午 <b>${pmSum}</b> 台次。</p>
+        上午＝8–12 點、下午＝12–17 點、晚上＝17–22 點，看電量是哪個時段掉的（掉 5% 以上才算）。電量大約每小時回報一次，接近中午的使用可能算到上午或下午。
+        這 5 天合計：上午 <b>${amSum}</b> 台次、下午 <b>${pmSum}</b> 台次、晚上 <b>${evSum}</b> 台次。</p>
         <div class="s-wrap"><div class="s-grid">
           <span></span>${sdays.map((d) => `<span class="h d">${d === today ? '今天' : md(d)}<br>（${WD[wdOf(d)]}）</span>`).join('')}
-          <span></span>${sdays.map(() => '<span class="h">上</span><span class="h">下</span>').join('')}
+          <span></span>${sdays.map(() => '<span class="h">上</span><span class="h">下</span><span class="h">晚</span>').join('')}
           <span class="l"><b>全校</b></span>${sdays.map((d) => SLOTS.map(([k, s]) => cell('*', schoolMax, d, k, s)).join('')).join('')}
           <span class="sep"></span>
           ${labs.map(row).join('')}${others.length ? `<span class="sep"></span>${others.map(row).join('')}` : ''}
