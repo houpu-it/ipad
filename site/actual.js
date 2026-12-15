@@ -58,7 +58,7 @@
   #actual .s-grid{display:grid;grid-template-columns:auto repeat(10,minmax(24px,1fr));gap:3px;align-items:center;min-width:320px}
   #actual .s-grid .h{color:var(--muted);text-align:center;font-size:12px;line-height:1.25;white-space:nowrap}
   #actual .s-grid .h.d{grid-column:span 2;border-bottom:1px solid var(--line);padding-bottom:2px}
-  #actual .s-grid .l{font-size:var(--fs-sm);white-space:nowrap;padding-right:6px}
+  #actual .s-grid .l{font-size:var(--fs-sm);line-height:1.2;max-width:5em;word-break:keep-all;padding-right:6px}
   #actual .s-grid .x{height:26px;border-radius:6px;border:0;padding:0;background:var(--line);color:var(--ink);font:inherit;font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
   #actual .s-grid .x.pm{margin-right:5px}
   #actual .s-grid .x.na{background:transparent;border:1px dashed var(--line);cursor:default}
@@ -244,6 +244,9 @@
         return `<button type="button" class="x ${k}${p > 55 ? ' hi' : ''}" style="${bg}" data-k="${esc(key)}" title="${v} 台">${v || ''}</button>`;
       };
       const labs = [...tot.keys()].filter(isCart).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+      // 2026-12-15：車以外的分類（老師教學用、教務處…）放在車子下面，「其他」排最後
+      const others = [...tot.keys()].filter((l) => !isCart(l)).sort((a, b) => (a.startsWith('其他') - b.startsWith('其他')) || a.localeCompare(b, 'zh-Hant'));
+      const row = (l) => `<span class="l">${esc(shortName(l).replace(/\s*Hpes IT$/i, ''))}</span>${sdays.map((d) => SLOTS.map(([k, s]) => cell(l, tot.get(l), d, k, s)).join('')).join('')}`;
       const amSum = sdays.reduce((s, d) => s + n(`*|${d}|am`), 0);
       const pmSum = sdays.reduce((s, d) => s + n(`*|${d}|pm`), 0);
       slotHtml = `<h3>各車使用時段（最近 5 個上課日）</h3>
@@ -255,7 +258,7 @@
           <span></span>${sdays.map(() => '<span class="h">上</span><span class="h">下</span>').join('')}
           <span class="l"><b>全校</b></span>${sdays.map((d) => SLOTS.map(([k, s]) => cell('*', schoolMax, d, k, s)).join('')).join('')}
           <span class="sep"></span>
-          ${labs.map((l) => `<span class="l">${esc(shortName(l))}</span>${sdays.map((d) => SLOTS.map(([k, s]) => cell(l, tot.get(l), d, k, s)).join('')).join('')}`).join('')}
+          ${labs.map(row).join('')}${others.length ? `<span class="sep"></span>${others.map(row).join('')}` : ''}
         </div></div>
         <p class="s-detail">點上面的格子，這裡會列出那半天用了哪幾台。</p>`;
     }
