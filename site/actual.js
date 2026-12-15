@@ -70,7 +70,8 @@
   #actual .s-detail{font-size:var(--fs-sm);line-height:1.7;margin:10px 0 0;min-height:1.7em;color:var(--muted)}
   #actual .s-detail b{color:var(--ink)}
   #actual .s-grid.nolab{grid-template-columns:repeat(15,minmax(15px,1fr))}
-  #actual .m-sort{display:flex;gap:6px;margin:0 0 10px}
+  #actual .m-sort{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+  #actual .m-sort.per button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--card)}
   #actual .m-sort button{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:4px 12px;font:inherit;font-size:var(--fs-sm);cursor:pointer}
   #actual .m-sort button[aria-pressed="true"]{background:var(--a-u);border-color:var(--a-u);color:#fff}
   #actual .m-list{display:grid;gap:4px}
@@ -122,10 +123,13 @@
   const nsort = (a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
   let openCart = null;
   let sortMode = store.get('hpes-actual-sort') === 'name' ? 'name' : 'rate';
+  let period = ['sem', 'prev'].includes(store.get('hpes-actual-period')) ? store.get('hpes-actual-period') : 'recent'; // 2026-12-16 學期統計
 
   panel.addEventListener('click', (e) => {
     const sb = e.target.closest('.m-sort button[data-sort]');
     if (sb) { sortMode = sb.dataset.sort; store.set('hpes-actual-sort', sortMode); render(); return; }
+    const pb = e.target.closest('.m-sort button[data-period]');
+    if (pb) { period = pb.dataset.period; openCart = null; store.set('hpes-actual-period', period); render(); return; }
     const c = e.target.closest('.m-more [data-k]');
     if (c) { // 2026-12-16：名單出現在那一天的正下方；再點一次收起來
       const box = c.closest('.m-more');
@@ -216,6 +220,12 @@
     const byWd = WD.slice(0, 5).map((w, i) => { const l = school.filter((x) => wdOf(x.d) === i); return { w, n: l.length, u: avg(l), c: avgC(l) }; });
     const months = [...new Set(school.map((x) => x.d.slice(0, 7)))];
 
+    // 2026-12-16：期間切換（最近 5 天／本學期／上學期）和排序按鈕
+    const toggles = () => `<div class="m-sort per" role="group" aria-label="期間">${[['recent', '最近 5 天'], ['sem', '本學期'], ['prev', '上學期']].map(([k, t]) => `<button type="button" data-period="${k}" aria-pressed="${period === k}">${t}</button>`).join('')}</div>
+        <div class="m-sort" role="group" aria-label="排序">
+          <button type="button" data-sort="rate" aria-pressed="${sortMode === 'rate'}">使用率高→低</button>
+          <button type="button" data-sort="name" aria-pressed="${sortMode === 'name'}">車號順序</button>
+        </div>`;
     // 2026-12-16：各車使用情形——最近 5 個上課日。「有用」＝當天電量從高點掉 10% 以上；再看是哪個時段掉的（那段掉 5% 以上）
     const cartHtml = '';
     let slotHtml = '';
@@ -311,10 +321,7 @@
       slotHtml = `<h3>各車使用情形（最近 5 個上課日）</h3>
         <p class="a-hint">長條＝這 5 天至少拿出來用過一天的台數比例。右邊三格是<b>上午</b>（8–12 點）、<b>下午</b>（12–17 點）、<b>晚上</b>（17–22 點）5 天合計的台次，顏色越深＝用得越多。
         <b>點一列</b>可以展開看每天的情形。電量大約每小時回報一次，接近中午的使用可能算到上午或下午。</p>
-        <div class="m-sort" role="group" aria-label="排序">
-          <button type="button" data-sort="rate" aria-pressed="${sortMode === 'rate'}">使用率高→低</button>
-          <button type="button" data-sort="name" aria-pressed="${sortMode === 'name'}">車號順序</button>
-        </div>
+        ${toggles()}
         <div class="m-list">
           <div class="m-row m-head"><span></span><span></span><span></span>${SLOTS.map((x) => `<span class="m-h">${x[4]}</span>`).join('')}</div>
           ${row('*', data.devices.length, allUsed)}
@@ -322,6 +329,79 @@
           ${carts.map((l) => row(l, tot.get(l), usedBy.get(l) || 0)).join('')}
           ${others.length ? `<div class="m-sep"></div>${others.map((l) => row(l, tot.get(l), usedBy.get(l) || 0)).join('')}` : ''}
         </div>`;
+    }
+
+    // 2026-12-16：學期統計——讀 usage-history.json 每天存的各車 [台數, 用過, 上午, 下午, 晚上]；只算已過完的上課日
+    if (period !== 'recent' && data && data.devices) {
+      const semOf = (d) => {
+        const y = +d.slice(0, 4); const m = +d.slice(5, 7);
+        if (m >= 8 || m === 1) { const sy = m >= 8 ? y : y - 1; return { from: `${sy}-08-01`, to: `${sy + 1}-01-31`, name: `${sy - 1911} 學年度上學期` }; }
+        return { from: `${y}-02-01`, to: `${y}-07-31`, name: `${y - 1912} 學年度下學期` };
+      };
+      const curSem = semOf(today);
+      const sem = period === 'prev' ? semOf(addDays(curSem.from, -1)) : curSem;
+      const sd = Object.entries(hist.days).filter(([d, x]) => x.carts && d >= sem.from && d <= sem.to && d < today && wdOf(d) < 5)
+        .sort((a, b) => a[0].localeCompare(b[0]));
+      const head = `<h3>各車使用情形（${sem.name}）</h3>`;
+      if (!sd.length) {
+        slotHtml = `${head}${toggles()}<p class="a-empty">${period === 'prev' ? '上學期沒有各車紀錄（從 115 學年度上學期 12/11 才開始存）。' : '這學期還沒有過完的上課日紀錄，明天起就看得到。'}</p>`;
+      } else {
+        const labsAll = [...new Set(data.devices.map((dv) => dv.cartLabel))];
+        const agg = (list, lab) => { // [台數合計, 用過合計, 上午, 下午, 晚上]
+          const a = [0, 0, 0, 0, 0];
+          list.forEach(([, x]) => {
+            (lab === '*' ? Object.values(x.carts) : [x.carts[lab]]).forEach((c) => { if (c) c.forEach((v, i) => { a[i] += v; }); });
+          });
+          return a;
+        };
+        const label = (l) => (l === '*' ? '全校' : shortName(l).replace(/\s*Hpes IT$/i, ''));
+        const shade = (v, ref) => (v ? `background:color-mix(in srgb,var(--a-u) ${Math.max(18, Math.min(100, Math.round((v / ref) * 100)))}%,var(--line))` : '');
+        const cellsOf = (a, ref) => [2, 3, 4].map((i) => `<span class="m-x${a[i] / ref > 0.55 ? ' hi' : ''}" style="${shade(a[i], ref)}">${a[i] || ''}</span>`).join('');
+        const A = new Map(labsAll.map((l) => [l, agg(sd, l)]));
+        const all = agg(sd, '*');
+        const refMain = Math.max(1, ...[...A.values()].flatMap((a) => [a[2], a[3], a[4]]));
+        const refAll = Math.max(1, all[2], all[3], all[4]);
+        const groupRows = (l) => {
+          const months = [...new Set(sd.map(([d]) => d.slice(0, 7)))];
+          const groups = [
+            ...months.map((m) => [`${+m.slice(5)} 月`, sd.filter(([d]) => d.startsWith(m))]),
+            ['', null],
+            ...WD.slice(0, 5).map((w, i) => [`星期${w}`, sd.filter(([d]) => wdOf(d) === i)]),
+          ];
+          const ga = groups.map(([t, list]) => [t, list, list ? agg(list, l) : null]);
+          const ref = Math.max(1, ...ga.filter((g) => g[2]).flatMap(([, , a]) => [a[2], a[3], a[4]]));
+          return ga.map(([t, list, a]) => (!list ? '<div class="m-sep"></div>' : `<div class="m-row m-day"><span class="m-l">${t}</span>
+            <span class="a-track"><span class="u" style="width:${pct(a[1], a[0]) ?? 0}%"></span></span>
+            <span class="m-p">${list.length ? f(pct(a[1], a[0])) : '—'}</span>${cellsOf(a, ref)}</div>`)).join('');
+        };
+        const row = (l) => {
+          const a = l === '*' ? all : A.get(l); const p = pct(a[1], a[0]); const open = openCart === l;
+          const more = !open ? '' : `<div class="m-more">
+            <p><b>${esc(label(l))}</b>：${sem.name}共 ${sd.length} 個上課日。下面先按月份、再按星期幾；長條＝平均每天有拿出來用的比例，三格是上午／下午／晚上的台次合計。</p>
+            ${groupRows(l)}</div>`;
+          return `<div class="m-row${open ? ' open' : ''}${a[1] ? '' : ' off'}" data-cart="${esc(l)}" role="button" aria-expanded="${open}">
+            <span class="m-l">${l === '*' ? '<b>全校</b>' : esc(label(l))}</span>
+            <span class="a-track"><span class="u" style="width:${p ?? 0}%"></span></span>
+            <span class="m-p">${f(p)}</span>${cellsOf(a, l === '*' ? refAll : refMain)}</div>${more}`;
+        };
+        const rate = (l) => { const a = A.get(l); return a[0] ? a[1] / a[0] : 0; };
+        const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
+        const sorter = sortMode === 'name' ? byName : (a, b) => (rate(b) - rate(a)) || byName(a, b);
+        const carts = labsAll.filter(isCart).sort(sorter);
+        const others = labsAll.filter((l) => !isCart(l))
+          .sort(sortMode === 'name' ? (a, b) => (a.startsWith('其他') - b.startsWith('其他')) || a.localeCompare(b, 'zh-Hant') : sorter);
+        slotHtml = `${head}
+          <p class="a-hint">長條＝<b>平均每天</b>有拿出來用的台數比例（只算已過完的上課日，共 ${sd.length} 天：${md(sd[0][0])}～${md(sd[sd.length - 1][0])}）。
+          右邊三格是這學期上午、下午、晚上的<b>台次合計</b>。點一列看這台車每個月、星期一到五的情形。</p>
+          ${toggles()}
+          <div class="m-list">
+            <div class="m-row m-head"><span></span><span></span><span></span>${SLOTS.map((x) => `<span class="m-h">${x[4]}</span>`).join('')}</div>
+            ${row('*')}
+            <div class="m-sep"></div>
+            ${carts.map(row).join('')}
+            ${others.length ? `<div class="m-sep"></div>${others.map(row).join('')}` : ''}
+          </div>`;
+      }
     }
 
     panel.innerHTML = `
