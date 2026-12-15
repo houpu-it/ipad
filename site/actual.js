@@ -69,6 +69,23 @@
   #actual .s-grid .sep{grid-column:1/-1;height:4px}
   #actual .s-detail{font-size:var(--fs-sm);line-height:1.7;margin:10px 0 0;min-height:1.7em;color:var(--muted)}
   #actual .s-detail b{color:var(--ink)}
+  #actual .s-grid.nolab{grid-template-columns:repeat(15,minmax(15px,1fr))}
+  #actual .m-sort{display:flex;gap:6px;margin:0 0 10px}
+  #actual .m-sort button{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:4px 12px;font:inherit;font-size:var(--fs-sm);cursor:pointer}
+  #actual .m-sort button[aria-pressed="true"]{background:var(--a-u);border-color:var(--a-u);color:#fff}
+  #actual .m-list{display:grid;gap:4px}
+  #actual .m-row{display:grid;grid-template-columns:4.6em minmax(40px,1fr) 3.3em repeat(3,30px);gap:6px;align-items:center;font-size:var(--fs-sm);cursor:pointer;border-radius:8px;padding:2px 4px}
+  #actual .m-row.m-head{cursor:default;padding:0 4px}
+  #actual .m-row.open{background:color-mix(in srgb,var(--a-u) 10%,transparent)}
+  #actual .m-row.off{opacity:.5}
+  #actual .m-l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #actual .m-p{text-align:right;font-variant-numeric:tabular-nums;color:var(--a-u);font-weight:600;font-size:13px}
+  #actual .m-h{text-align:center;color:var(--muted);font-size:12px}
+  #actual .m-x{height:24px;border-radius:6px;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-variant-numeric:tabular-nums}
+  #actual .m-x.hi{color:#fff}
+  #actual .m-sep{height:6px}
+  #actual .m-more{padding:8px 4px 14px;border-bottom:1px solid var(--line);margin-bottom:6px}
+  #actual .m-more > p{margin:0 0 8px;font-size:var(--fs-sm);color:var(--muted);line-height:1.6}
   @media print{#actual{display:none!important}}
   `;
   const st = document.createElement('style');
@@ -90,21 +107,29 @@
   (document.getElementById('usage') || tabs).after(panel);
 
   let hist = null; let data = null; let loading = null; let active = false;
-  let slotMap = new Map(); // 2026-12-15：各車使用時段，「車|日期|am/pm」→ 平板名稱
-  const SLOTS = [['am', 8, 12, '上午'], ['pm', 12, 17, '下午'], ['ev', 17, 22, '晚上']]; // 2026-12-15 加晚上
+  // 2026-12-16：各車使用情形（一車一列；點一列展開每天的上／下／晚）
+  let slotMap = new Map(); // 「車|日期|am/pm/ev」→ 平板名稱
+  const SLOTS = [['am', 8, 12, '上午', '上'], ['pm', 12, 17, '下午', '下'], ['ev', 17, 22, '晚上', '晚']];
+  const nsort = (a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+  let openCart = null;
+  let sortMode = store.get('hpes-actual-sort') === 'name' ? 'name' : 'rate';
 
-  // 點時段格子：下面列出是哪幾台
   panel.addEventListener('click', (e) => {
+    const sb = e.target.closest('.m-sort button[data-sort]');
+    if (sb) { sortMode = sb.dataset.sort; store.set('hpes-actual-sort', sortMode); render(); return; }
     const c = e.target.closest('.s-grid .x[data-k]');
-    if (!c) return;
-    panel.querySelectorAll('.s-grid .x.sel').forEach((x) => x.classList.remove('sel'));
-    c.classList.add('sel');
-    const [lab, d, k] = c.dataset.k.split('|');
-    const names = (slotMap.get(c.dataset.k) || []).slice().sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }));
-    const out = panel.querySelector('.s-detail');
-    if (!out) return;
-    const head = `<b>${esc(lab === '*' ? '全校' : shortName(lab))}・${md(d)}（${WD[wdOf(d)]}）${(SLOTS.find((x) => x[0] === k) || [])[3] || ''}：${names.length} 台</b>`;
-    out.innerHTML = lab === '*' || !names.length ? head : `${head}<br>${names.map(esc).join('、')}`;
+    if (c) {
+      const box = c.closest('.m-more');
+      box.querySelectorAll('.x.sel').forEach((x) => x.classList.remove('sel'));
+      c.classList.add('sel');
+      const [lab, d, k] = c.dataset.k.split('|');
+      const names = (slotMap.get(c.dataset.k) || []).slice().sort(nsort);
+      const head = `<b>${md(d)}（${WD[wdOf(d)]}）${(SLOTS.find((x) => x[0] === k) || [])[3] || ''}：${names.length} 台</b>`;
+      box.querySelector('.s-detail').innerHTML = lab === '*' || !names.length ? head : `${head}<br>${names.map(esc).join('、')}`;
+      return;
+    }
+    const row = e.target.closest('.m-row[data-cart]');
+    if (row) { openCart = openCart === row.dataset.cart ? null : row.dataset.cart; render(); }
   });
 
   function show(on) {
@@ -177,31 +202,15 @@
     const byWd = WD.slice(0, 5).map((w, i) => { const l = school.filter((x) => wdOf(x.d) === i); return { w, n: l.length, u: avg(l), c: avgC(l) }; });
     const months = [...new Set(school.map((x) => x.d.slice(0, 7)))];
 
-    // 本週各車：本週上課日（含今天）至少用過一天的台數 ÷ 車上台數；要有平板 id 清單（最近兩週才有）
-    let cartHtml = '';
-    const weekDays = days.filter((x) => x.d >= weekStart && wdOf(x.d) < 5 && x.ui);
-    if (data && weekDays.length) {
-      const usedIds = new Set(weekDays.flatMap((x) => x.ui));
-      const groups = new Map();
-      (data.devices || []).forEach((dv) => {
-        const g = groups.get(dv.cartLabel) || { n: 0, u: 0 };
-        g.n += 1; if (usedIds.has(String(dv.id))) g.u += 1;
-        groups.set(dv.cartLabel, g);
-      });
-      const rows = [...groups.entries()].map(([l, g]) => ({ l, ...g, p: pct(g.u, g.n) }))
-        .sort((a, b) => (isCart(b.l) - isCart(a.l)) || (b.p - a.p) || a.l.localeCompare(b.l, 'en'));
-      cartHtml = `<h3>本週各車（至少拿出來用過一天的台數）</h3>
-        <div class="a-bars">${rows.map((r) => bar(esc(shortName(r.l)), r.p, null, `${r.u}/${r.n}`, r.u === 0)).join('')}</div>`;
-    }
-
-    // 2026-12-15：各車使用時段——當天算「有用」的平板，再看電量是上午（8–12）還是下午（12–17）掉的（那半天掉 5% 以上）
+    // 2026-12-16：各車使用情形——最近 5 個上課日。「有用」＝當天電量從高點掉 10% 以上；再看是哪個時段掉的（那段掉 5% 以上）
+    const cartHtml = '';
     let slotHtml = '';
     if (data && data.devices) {
       const drop = hist.usedDrop || 10;
       const PART = 5;
       const sdays = [];
       for (let i = 0; sdays.length < 5 && i < 14; i += 1) { const d = addDays(today, -i); if (wdOf(d) < 5) sdays.unshift(d); }
-      const cover = new Set(); const tot = new Map();
+      const cover = new Set(); const tot = new Map(); const usedBy = new Map();
       slotMap = new Map();
       const push = (key, name) => { if (!slotMap.has(key)) slotMap.set(key, []); slotMap.get(key).push(name); };
       data.devices.forEach((dv) => {
@@ -214,6 +223,7 @@
           const d = new Date(ms + TZ_MS).toISOString().slice(0, 10);
           (byDay[d] = byDay[d] || []).push([ms + TZ_MS, b]);
         });
+        let usedAny = false;
         sdays.forEach((d) => {
           const pts = byDay[d];
           if (!pts) return;
@@ -222,48 +232,72 @@
           let peak = -1; let used = false;
           pts.forEach(([, b]) => { if (b > peak) peak = b; else if (peak - b >= drop) used = true; });
           if (!used) return;
+          usedAny = true;
           const base = Date.parse(`${d}T00:00:00Z`);
           const acc = { am: 0, pm: 0, ev: 0 };
           for (let i = 1; i < pts.length; i += 1) {
             const [t1, b1] = pts[i - 1]; const [t2, b2] = pts[i];
             if (b1 - b2 <= 0 || t2 <= t1) continue;
-            SLOTS.forEach(([k, s, e]) => { // 兩次回報之間掉的電量，照時間比例分給上午／下午
+            SLOTS.forEach(([k, s, e]) => { // 兩次回報之間掉的電量，照時間比例分給各時段
               const ov = Math.min(t2, base + e * 3600e3) - Math.max(t1, base + s * 3600e3);
               if (ov > 0) acc[k] += ((b1 - b2) * ov) / (t2 - t1);
             });
           }
           SLOTS.forEach(([k]) => { if (acc[k] >= PART) { push(`${lab}|${d}|${k}`, dv.name); push(`*|${d}|${k}`, dv.name); } });
         });
+        if (usedAny) usedBy.set(lab, (usedBy.get(lab) || 0) + 1);
       });
       const nowH = new Date(Date.now() + TZ_MS).getUTCHours();
       const n = (key) => (slotMap.get(key) || []).length;
+      const sum = (lab, k) => sdays.reduce((s, d) => s + n(`${lab}|${d}|${k}`), 0);
+      const shade = (v, ref) => (v ? `background:color-mix(in srgb,var(--a-u) ${Math.max(18, Math.min(100, Math.round((v / ref) * 100)))}%,var(--line))` : '');
       const schoolMax = Math.max(1, ...sdays.flatMap((d) => SLOTS.map(([k]) => n(`*|${d}|${k}`))));
-      const cell = (lab, size, d, k, s) => {
+      const sumMax = Math.max(1, ...SLOTS.map(([k]) => sum('*', k)));
+      const dayCell = (lab, size, d, k, s) => {
         if (!cover.has(d) || (d === today && nowH < s)) return `<span class="x na ${k}"></span>`;
         const key = `${lab}|${d}|${k}`; const v = n(key);
         const p = Math.round((v / size) * 100);
-        const bg = v ? `background:color-mix(in srgb,var(--a-u) ${Math.max(18, p)}%,var(--line))` : '';
-        return `<button type="button" class="x ${k}${p > 55 ? ' hi' : ''}${v >= 100 ? ' big' : ''}" style="${bg}" data-k="${esc(key)}" title="${v} 台">${v || ''}</button>`;
+        return `<button type="button" class="x ${k}${p > 55 ? ' hi' : ''}${v >= 100 ? ' big' : ''}" style="${shade(v, size)}" data-k="${esc(key)}" title="${v} 台">${v || ''}</button>`;
       };
-      const labs = [...tot.keys()].filter(isCart).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
-      // 2026-12-15：車以外的分類（老師教學用、教務處…）放在車子下面，「其他」排最後
-      const others = [...tot.keys()].filter((l) => !isCart(l)).sort((a, b) => (a.startsWith('其他') - b.startsWith('其他')) || a.localeCompare(b, 'zh-Hant'));
-      const row = (l) => `<span class="l">${esc(shortName(l).replace(/\s*Hpes IT$/i, ''))}</span>${sdays.map((d) => SLOTS.map(([k, s]) => cell(l, tot.get(l), d, k, s)).join('')).join('')}`;
-      const amSum = sdays.reduce((s, d) => s + n(`*|${d}|am`), 0);
-      const pmSum = sdays.reduce((s, d) => s + n(`*|${d}|pm`), 0);
-      const evSum = sdays.reduce((s, d) => s + n(`*|${d}|ev`), 0);
-      slotHtml = `<h3>各車使用時段（最近 5 個上課日）</h3>
-        <p class="a-hint">數字是那半天有拿出來用的台數，顏色越深＝這台車越多台在用；點格子看是哪幾台。
-        上午＝8–12 點、下午＝12–17 點、晚上＝17–22 點，看電量是哪個時段掉的（掉 5% 以上才算）。電量大約每小時回報一次，接近中午的使用可能算到上午或下午。
-        這 5 天合計：上午 <b>${amSum}</b> 台次、下午 <b>${pmSum}</b> 台次、晚上 <b>${evSum}</b> 台次。</p>
-        <div class="s-wrap"><div class="s-grid">
-          <span></span>${sdays.map((d) => `<span class="h d">${d === today ? '今天' : md(d)}<br>（${WD[wdOf(d)]}）</span>`).join('')}
-          <span></span>${sdays.map(() => '<span class="h">上</span><span class="h">下</span><span class="h">晚</span>').join('')}
-          <span class="l"><b>全校</b></span>${sdays.map((d) => SLOTS.map(([k, s]) => cell('*', schoolMax, d, k, s)).join('')).join('')}
-          <span class="sep"></span>
-          ${labs.map(row).join('')}${others.length ? `<span class="sep"></span>${others.map(row).join('')}` : ''}
-        </div></div>
-        <p class="s-detail">點上面的格子，這裡會列出那半天用了哪幾台。</p>`;
+      const label = (l) => (l === '*' ? '全校' : shortName(l).replace(/\s*Hpes IT$/i, ''));
+      const row = (l, size, used) => {
+        const p = pct(used, size); const open = openCart === l;
+        const ref = l === '*' ? sumMax : size;
+        const sums = SLOTS.map(([k]) => { const v = sum(l, k); return `<span class="m-x${v / ref > 0.55 ? ' hi' : ''}" style="${shade(v, ref)}">${v || ''}</span>`; }).join('');
+        const more = !open ? '' : `<div class="m-more">
+          <p><b>${esc(label(l))}</b>：最近 5 個上課日有 <b>${used}</b>/${size} 台拿出來用過。下面是每天各時段的台數，點格子看是哪幾台。</p>
+          <div class="s-wrap"><div class="s-grid nolab">
+            ${sdays.map((d) => `<span class="h d">${d === today ? '今天' : md(d)}<br>（${WD[wdOf(d)]}）</span>`).join('')}
+            ${sdays.map(() => SLOTS.map((x) => `<span class="h">${x[4]}</span>`).join('')).join('')}
+            ${sdays.map((d) => SLOTS.map(([k, s]) => dayCell(l, l === '*' ? schoolMax : size, d, k, s)).join('')).join('')}
+          </div></div>
+          <p class="s-detail"></p></div>`;
+        return `<div class="m-row${open ? ' open' : ''}${used ? '' : ' off'}" data-cart="${esc(l)}" role="button" aria-expanded="${open}">
+          <span class="m-l">${l === '*' ? '<b>全校</b>' : esc(label(l))}</span>
+          <span class="a-track"><span class="u" style="width:${p ?? 0}%"></span></span>
+          <span class="m-p">${f(p)}</span>${sums}</div>${more}`;
+      };
+      const rate = (l) => (usedBy.get(l) || 0) / tot.get(l);
+      const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
+      const sorter = sortMode === 'name' ? byName : (a, b) => (rate(b) - rate(a)) || byName(a, b);
+      const carts = [...tot.keys()].filter(isCart).sort(sorter);
+      const others = [...tot.keys()].filter((l) => !isCart(l))
+        .sort(sortMode === 'name' ? (a, b) => (a.startsWith('其他') - b.startsWith('其他')) || a.localeCompare(b, 'zh-Hant') : sorter);
+      const allUsed = [...usedBy.values()].reduce((a, b) => a + b, 0);
+      slotHtml = `<h3>各車使用情形（最近 5 個上課日）</h3>
+        <p class="a-hint">長條＝這 5 天至少拿出來用過一天的台數比例。右邊三格是<b>上午</b>（8–12 點）、<b>下午</b>（12–17 點）、<b>晚上</b>（17–22 點）5 天合計的台次，顏色越深＝用得越多。
+        <b>點一列</b>可以展開看每天的情形。電量大約每小時回報一次，接近中午的使用可能算到上午或下午。</p>
+        <div class="m-sort" role="group" aria-label="排序">
+          <button type="button" data-sort="rate" aria-pressed="${sortMode === 'rate'}">使用率高→低</button>
+          <button type="button" data-sort="name" aria-pressed="${sortMode === 'name'}">車號順序</button>
+        </div>
+        <div class="m-list">
+          <div class="m-row m-head"><span></span><span></span><span></span>${SLOTS.map((x) => `<span class="m-h">${x[4]}</span>`).join('')}</div>
+          ${row('*', data.devices.length, allUsed)}
+          <div class="m-sep"></div>
+          ${carts.map((l) => row(l, tot.get(l), usedBy.get(l) || 0)).join('')}
+          ${others.length ? `<div class="m-sep"></div>${others.map((l) => row(l, tot.get(l), usedBy.get(l) || 0)).join('')}` : ''}
+        </div>`;
     }
 
     panel.innerHTML = `
