@@ -86,6 +86,15 @@
   #actual .m-sep{height:6px}
   #actual .m-more{padding:8px 4px 14px;border-bottom:1px solid var(--line);margin-bottom:6px}
   #actual .m-more > p{margin:0 0 8px;font-size:var(--fs-sm);color:var(--muted);line-height:1.6}
+  #actual .m-day{cursor:default;font-size:12px;color:var(--muted)}
+  #actual .m-day .m-l{font-size:12px}
+  #actual .m-day .a-track{height:10px}
+  #actual .m-day .m-p{font-size:12px;font-weight:500}
+  #actual .m-day button.m-x{border:0;padding:0;font:inherit;font-size:12px;color:var(--ink);cursor:pointer}
+  #actual .m-day .m-x.hi{color:#fff}
+  #actual .m-day .m-x.sel{outline:2px solid var(--ink);outline-offset:-2px}
+  #actual .m-day .m-x.na{background:transparent}
+  #actual .m-more .s-detail{margin:2px 4px 8px;padding:6px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line)}
   @media print{#actual{display:none!important}}
   `;
   const st = document.createElement('style');
@@ -117,15 +126,20 @@
   panel.addEventListener('click', (e) => {
     const sb = e.target.closest('.m-sort button[data-sort]');
     if (sb) { sortMode = sb.dataset.sort; store.set('hpes-actual-sort', sortMode); render(); return; }
-    const c = e.target.closest('.s-grid .x[data-k]');
-    if (c) {
+    const c = e.target.closest('.m-more [data-k]');
+    if (c) { // 2026-12-16：名單出現在那一天的正下方；再點一次收起來
       const box = c.closest('.m-more');
-      box.querySelectorAll('.x.sel').forEach((x) => x.classList.remove('sel'));
+      const out = c.closest('.m-day').nextElementSibling;
+      const again = c.classList.contains('sel');
+      box.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel'));
+      box.querySelectorAll('.s-detail').forEach((x) => { x.hidden = true; });
+      if (again) return;
       c.classList.add('sel');
       const [lab, d, k] = c.dataset.k.split('|');
       const names = (slotMap.get(c.dataset.k) || []).slice().sort(nsort);
       const head = `<b>${md(d)}（${WD[wdOf(d)]}）${(SLOTS.find((x) => x[0] === k) || [])[3] || ''}：${names.length} 台</b>`;
-      box.querySelector('.s-detail').innerHTML = lab === '*' || !names.length ? head : `${head}<br>${names.map(esc).join('、')}`;
+      out.innerHTML = lab === '*' || !names.length ? head : `${head}<br>${names.map(esc).join('、')}`;
+      out.hidden = false;
       return;
     }
     const row = e.target.closest('.m-row[data-cart]');
@@ -210,7 +224,7 @@
       const PART = 5;
       const sdays = [];
       for (let i = 0; sdays.length < 5 && i < 14; i += 1) { const d = addDays(today, -i); if (wdOf(d) < 5) sdays.unshift(d); }
-      const cover = new Set(); const tot = new Map(); const usedBy = new Map();
+      const cover = new Set(); const tot = new Map(); const usedBy = new Map(); const dayUsed = new Map();
       slotMap = new Map();
       const push = (key, name) => { if (!slotMap.has(key)) slotMap.set(key, []); slotMap.get(key).push(name); };
       data.devices.forEach((dv) => {
@@ -233,6 +247,7 @@
           pts.forEach(([, b]) => { if (b > peak) peak = b; else if (peak - b >= drop) used = true; });
           if (!used) return;
           usedAny = true;
+          [`${lab}|${d}`, `*|${d}`].forEach((x) => dayUsed.set(x, (dayUsed.get(x) || 0) + 1));
           const base = Date.parse(`${d}T00:00:00Z`);
           const acc = { am: 0, pm: 0, ev: 0 };
           for (let i = 1; i < pts.length; i += 1) {
@@ -260,18 +275,27 @@
         return `<button type="button" class="x ${k}${p > 55 ? ' hi' : ''}${v >= 100 ? ' big' : ''}" style="${shade(v, size)}" data-k="${esc(key)}" title="${v} 台">${v || ''}</button>`;
       };
       const label = (l) => (l === '*' ? '全校' : shortName(l).replace(/\s*Hpes IT$/i, ''));
+      // 2026-12-16：點開後每天一列（最新在上），上／下／晚三格對齊上面的總表；還沒到的時段留空
+      const dayRow = (l, size, d) => {
+        const has = cover.has(d);
+        const u = dayUsed.get(`${l}|${d}`) || 0;
+        const ref = l === '*' ? schoolMax : size;
+        const cells = SLOTS.map(([k, s]) => {
+          if (!has || (d === today && nowH < s)) return '<span class="m-x na"></span>';
+          const key = `${l}|${d}|${k}`; const v = n(key);
+          return `<button type="button" class="m-x${v / ref > 0.55 ? ' hi' : ''}" style="${shade(v, ref)}" data-k="${esc(key)}" title="${v} 台">${v || ''}</button>`;
+        }).join('');
+        return `<div class="m-row m-day"><span class="m-l">${d === today ? '今天' : `${md(d)} ${WD[wdOf(d)]}`}</span>
+          <span class="a-track"><span class="u" style="width:${has ? (pct(u, size) ?? 0) : 0}%"></span></span>
+          <span class="m-p">${has ? `${u} 台` : '無資料'}</span>${cells}</div><p class="s-detail" hidden></p>`;
+      };
       const row = (l, size, used) => {
         const p = pct(used, size); const open = openCart === l;
         const ref = l === '*' ? sumMax : size;
         const sums = SLOTS.map(([k]) => { const v = sum(l, k); return `<span class="m-x${v / ref > 0.55 ? ' hi' : ''}" style="${shade(v, ref)}">${v || ''}</span>`; }).join('');
         const more = !open ? '' : `<div class="m-more">
-          <p><b>${esc(label(l))}</b>：最近 5 個上課日有 <b>${used}</b>/${size} 台拿出來用過。下面是每天各時段的台數，點格子看是哪幾台。</p>
-          <div class="s-wrap"><div class="s-grid nolab">
-            ${sdays.map((d) => `<span class="h d">${d === today ? '今天' : md(d)}<br>（${WD[wdOf(d)]}）</span>`).join('')}
-            ${sdays.map(() => SLOTS.map((x) => `<span class="h">${x[4]}</span>`).join('')).join('')}
-            ${sdays.map((d) => SLOTS.map(([k, s]) => dayCell(l, l === '*' ? schoolMax : size, d, k, s)).join('')).join('')}
-          </div></div>
-          <p class="s-detail"></p></div>`;
+          <p><b>${esc(label(l))}</b>：最近 5 個上課日有 <b>${used}</b>/${size} 台拿出來用過。下面每天一列（長條＝那天用過的台數），點格子看是哪幾台。</p>
+          ${[...sdays].reverse().map((d) => dayRow(l, size, d)).join('')}</div>`;
         return `<div class="m-row${open ? ' open' : ''}${used ? '' : ' off'}" data-cart="${esc(l)}" role="button" aria-expanded="${open}">
           <span class="m-l">${l === '*' ? '<b>全校</b>' : esc(label(l))}</span>
           <span class="a-track"><span class="u" style="width:${p ?? 0}%"></span></span>
