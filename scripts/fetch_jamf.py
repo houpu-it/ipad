@@ -303,6 +303,46 @@ def used_days(hist):
     return days
 
 
+# 2026-12-16：時段（和網頁「實際使用」的上午／下午／晚上同一套算法）
+SLOTS = (("am", 8, 12), ("pm", 12, 17), ("ev", 17, 22))
+SLOT_PART = 5  # 那個時段掉 5% 以上才算
+
+
+def slot_usage(hist):
+    """電量紀錄裡，哪幾天（台灣日期）有用（同一天從高點掉 USED_DROP% 以上），以及電量是在哪些時段掉的。
+    回傳 {日期: {"am", "pm", ...}}；有用但沒對到任何時段的是空集合。"""
+    by = {}
+    for t, b in hist:
+        pt = parse_time(t)
+        if pt is None or b is None:
+            continue
+        lt = pt.astimezone(TPE)
+        by.setdefault(lt.strftime("%Y-%m-%d"), []).append((lt, b))
+    out = {}
+    for d, pts in by.items():
+        pts.sort(key=lambda p: p[0])
+        peak, used = -1, False
+        for _, b in pts:
+            if b > peak:
+                peak = b
+            elif peak - b >= USED_DROP:
+                used = True
+        if not used:
+            continue
+        day0 = pts[0][0].replace(hour=0, minute=0, second=0, microsecond=0)
+        acc = {k: 0.0 for k, _, _ in SLOTS}
+        for (t1, b1), (t2, b2) in zip(pts, pts[1:]):
+            if b1 - b2 <= 0 or t2 <= t1:
+                continue
+            span = (t2 - t1).total_seconds()
+            for k, s, e in SLOTS:  # 兩次回報之間掉的電量，照時間比例分給各時段
+                ov = (min(t2, day0 + dt.timedelta(hours=e)) - max(t1, day0 + dt.timedelta(hours=s))).total_seconds()
+                if ov > 0:
+                    acc[k] += (b1 - b2) * ov / span
+        out[d] = {k for k, v in acc.items() if v >= SLOT_PART}
+    return out
+
+
 def update_usage_history(devices, prev, now):
     days = {k: dict(v) for k, v in (prev.get("days") or {}).items()}
     today = local_date(now)
@@ -329,6 +369,25 @@ def update_usage_history(devices, prev, now):
         x = day(d)
         x["ci"] = sorted(set(x["ci"]) | cs, key=lambda v: (len(v), v))
         x["ui"] = sorted(set(x["ui"]) | us, key=lambda v: (len(v), v))
+    # 2026-12-16：各車每天 [台數, 用過, 上午, 下午, 晚上]（學期統計用）
+    # 最近 2 天每次重算；更早的日子算過一次就固定（電量紀錄只留約兩週，太舊的日子重算會變少）
+    sizes, per = {}, {}
+    for d in devices:
+        lab = d.get("cartLabel") or "其他"
+        sizes[lab] = sizes.get(lab, 0) + 1
+        for ud, slots in slot_usage(d.get("history") or []).items():
+            if since <= ud <= today:
+                c = per.setdefault(ud, {}).setdefault(lab, [0, 0, 0, 0])
+                c[0] += 1
+                for i, (k, _, _) in enumerate(SLOTS):
+                    if k in slots:
+                        c[i + 1] += 1
+    fresh_from = local_date(now - dt.timedelta(days=2))
+    for ud, x in days.items():
+        if not (since <= ud <= today) or (ud < fresh_from and "carts" in x):
+            continue
+        cs = per.get(ud, {})
+        x["carts"] = {lab: [n] + cs.get(lab, [0, 0, 0, 0]) for lab, n in sorted(sizes.items())}
     if since <= today:
         day(today)["t"] = len(devices)  # 當天的總台數（以當天最後一次執行為準）
 
