@@ -285,7 +285,7 @@
         return `<button type="button" class="x ${k}${p > 55 ? ' hi' : ''}${v >= 100 ? ' big' : ''}" style="${shade(v, size)}" data-k="${esc(key)}" title="${v} 台">${v || ''}</button>`;
       };
       const label = (l) => (l === '*' ? '全校' : shortName(l).replace(/\s*Hpes IT$/i, ''));
-      // 2026-12-16：點開後每天一列（最新在上），上／下／晚三格對齊上面的總表；還沒到的時段留空
+      // 2026-12-16：點開後每天一列（由舊到新，今天在最下面），上／下／晚三格對齊上面的總表；還沒到的時段留空
       const dayRow = (l, size, d) => {
         const has = cover.has(d);
         const u = dayUsed.get(`${l}|${d}`) || 0;
@@ -305,7 +305,7 @@
         const sums = SLOTS.map(([k]) => { const v = sum(l, k); return `<span class="m-x${v / ref > 0.55 ? ' hi' : ''}" style="${shade(v, ref)}">${v || ''}</span>`; }).join('');
         const more = !open ? '' : `<div class="m-more">
           <p><b>${esc(label(l))}</b>：最近 5 個上課日有 <b>${used}</b>/${size} 台拿出來用過。下面每天一列（長條＝那天用過的台數），點格子看是哪幾台。</p>
-          ${[...sdays].reverse().map((d) => dayRow(l, size, d)).join('')}</div>`;
+          ${sdays.map((d) => dayRow(l, size, d)).join('')}</div>`;
         return `<div class="m-row${open ? ' open' : ''}${used ? '' : ' off'}" data-cart="${esc(l)}" role="button" aria-expanded="${open}">
           <span class="m-l">${l === '*' ? '<b>全校</b>' : esc(label(l))}</span>
           <span class="a-track"><span class="u" style="width:${p ?? 0}%"></span></span>
